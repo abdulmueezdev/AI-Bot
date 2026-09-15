@@ -119,7 +119,7 @@ Overall, the response quality is exceptionally high. The RAG system effectively 
 - Original Kafka files are permanently quarantined in data/original_corpus_done/. Ingestion script ingest.py uses a strict keyword filter to ONLY process new philosophy files (aristotle, plato, nietzsche, etc.). DO NOT remove this filter.
 
 ## v3.0 Release Notes (2026-09-15)
-- Ingestion complete: 4,348 total chunks (Original Kafka + 212 Philosophy Expansion).
+- Ingestion complete: 4,348 total chunks (Original Kafka + 7 Philosophers).
 - UI Effects integrated: QuoteCard, PhilosopherBadge, DialecticSpark via the new useStreamParser.tsx hook.
 - Architecture upgraded: O(1) delta-parser implemented, case-insensitive regex, and strict .txt/.md file whitelist in ingest.py.
 - QA Status: 100% green (XSS safe, overflow safe, persona stable).

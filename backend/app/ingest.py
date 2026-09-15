@@ -205,15 +205,11 @@ async def ingest_clone_data(
     if file_name:
         data_files = [f for f in data_files if f.name == file_name]
 
-    # Pre-filtering step: Only process philosophy files
-    philosophy_keywords = [
-        "aristotle", "confucius", "dostoevsky", "marcus", "nietzsche", 
-        "plato", "socrates", "philosophy", "stoic", "existential"
-    ]
+    quarantine_keywords = ["metamorphosis", "trial", "letter", "diaries", "parables", "biography", "short_stories"]
     data_files = [
         f for f in data_files 
-        if any(keyword in f.name.lower() for keyword in philosophy_keywords)
-        and f.suffix.lower() in ['.txt', '.md']
+        if f.suffix.lower() in ['.txt', '.md']
+        and (f.name.startswith("kafka-reads-") or not any(q in f.name.lower() for q in quarantine_keywords))
     ]
 
     # Sort files to ensure deterministic resumption
