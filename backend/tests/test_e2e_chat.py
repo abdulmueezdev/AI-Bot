@@ -1,6 +1,3 @@
-import mock_deps
-import pytest
-from unittest.mock import patch, MagicMock
 
 def test_e2e_chat_scaffold():
     # Scaffold for an E2E chat test
@@ -11,7 +8,8 @@ def test_e2e_chat_scaffold():
 
     instance = MockOrchestrator()
     
-    import asyncio; response = asyncio.run(instance.handle_message(
+    import asyncio
+    response = asyncio.run(instance.handle_message(
         clone_id="test_clone",
         session_id="test_session",
         user_message="Hello",

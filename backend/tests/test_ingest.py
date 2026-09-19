@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-import pytest
-from app.ingest import Chunk, _chunk_text_tiktoken, _load_and_chunk_file, parse_metadata_header
+from app.ingest import Chunk, _chunk_text_tiktoken, _load_and_chunk_file
 
 class TestChunkTextTiktoken:
     """Tests for _chunk_text_tiktoken()."""

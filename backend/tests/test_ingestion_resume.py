@@ -1,10 +1,8 @@
-import mock_deps
 import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
-from pathlib import Path
+from unittest.mock import patch, MagicMock
 import json
 import datetime
-from app.ingest import ingest_clone_data, DailyLimitReached, save_state, load_state
+from app.ingest import ingest_clone_data
 
 @pytest.fixture
 def mock_settings(tmp_path):
@@ -31,7 +29,8 @@ def test_ingestion_state_preservation_on_exit(mock_settings):
         yield [], 0
         
     with patch("app.ingest.embed_texts", side_effect=mock_embed_texts):
-        import asyncio; stats = asyncio.run(ingest_clone_data("test_clone"))
+        import asyncio
+        asyncio.run(ingest_clone_data("test_clone"))
         
     state_file = data_path.parent / "ingestion_state.json"
     assert state_file.exists()

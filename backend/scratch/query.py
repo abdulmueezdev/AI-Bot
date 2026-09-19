@@ -1,4 +1,3 @@
-import asyncio
 from app.vector_store import _get_client
 
 def main():

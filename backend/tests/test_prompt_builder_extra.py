@@ -3,7 +3,6 @@ from __future__ import annotations
 import yaml
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-import pytest
 
 from app.prompt_builder import (
     _truncate_to_budget,

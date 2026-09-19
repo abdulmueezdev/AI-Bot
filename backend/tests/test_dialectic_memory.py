@@ -1,5 +1,3 @@
-import mock_deps
-import pytest
 from app.prompt_builder import KNOWLEDGE_BUDGET, DIALECTIC_BUDGET
 from app.memory_manager import MemoryManager
 
