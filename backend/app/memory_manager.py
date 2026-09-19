@@ -171,6 +171,10 @@ class MemoryManager:
         if state is None:
             return []
 
+        # TTL/Expiration logic: Memories older than 1 hour (3600 seconds) are not retrieved.
+        if time.monotonic() - state.last_activity > 3600:
+            return []
+
         messages: list[dict[str, str]] = []
         for user_msg, asst_msg in state.turns:
             messages.append(user_msg.to_dict())

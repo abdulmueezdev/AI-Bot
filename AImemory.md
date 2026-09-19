@@ -123,3 +123,5 @@ Overall, the response quality is exceptionally high. The RAG system effectively 
 - UI Effects integrated: QuoteCard, PhilosopherBadge, DialecticSpark via the new useStreamParser.tsx hook.
 - Architecture upgraded: O(1) delta-parser implemented, case-insensitive regex, and strict .txt/.md file whitelist in ingest.py.
 - QA Status: 100% green (XSS safe, overflow safe, persona stable).
+- Persona fixed: Strict prompt rules added to prevent name-dropping and self-introduction.
+- Memory fixed: 1-hour TTL added to memory_manager.py to prevent infinite session memory.
