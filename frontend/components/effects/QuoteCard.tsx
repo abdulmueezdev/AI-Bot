@@ -14,7 +14,7 @@ export default function QuoteCard({ text, author, source }: QuoteCardProps) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
     >
-      <div className="absolute top-4 left-2 text-4xl text-indigo-500/20 font-serif leading-none">"</div>
+      <div className="absolute top-4 left-2 text-4xl text-indigo-500/20 font-serif leading-none">&quot;</div>
       <p className="text-slate-300 italic text-lg leading-relaxed relative z-10">
         {text}
       </p>
