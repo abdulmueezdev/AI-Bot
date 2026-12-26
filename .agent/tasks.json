@@ -1,6 +1,6 @@
 [
   {"id": "TASK-1", "title": "Verify the sandbox and initialize the CTO ledger", "category": "setup", "milestone": "GSD-01", "flows": [], "dependencies": [], "specFilePath": ".agent/tasks/TASK-1.json", "passes": true},
-  {"id": "TASK-2", "title": "Load the tracked Kafka clone on Render Free", "category": "feature", "milestone": "GSD-01", "flows": ["FLOW-1"], "dependencies": ["TASK-1"], "specFilePath": ".agent/tasks/TASK-2.json", "passes": false},
+  {"id": "TASK-2", "title": "Load the tracked Kafka clone on Render Free", "category": "feature", "milestone": "GSD-01", "flows": ["FLOW-1"], "dependencies": ["TASK-1"], "specFilePath": ".agent/tasks/TASK-2.json", "passes": true},
   {"id": "TASK-3", "title": "Let Kafka answer in natural untruncated prose", "category": "feature", "milestone": "GSD-01", "flows": ["FLOW-1"], "dependencies": ["TASK-2"], "specFilePath": ".agent/tasks/TASK-3.json", "passes": false},
   {"id": "TASK-4", "title": "Route by provider and preserve retryable failures", "category": "integration", "milestone": "GSD-01", "flows": ["FLOW-1"], "dependencies": ["TASK-3"], "specFilePath": ".agent/tasks/TASK-4.json", "passes": false},
   {"id": "TASK-5", "title": "Complete the ordered free provider chain", "category": "integration", "milestone": "GSD-01", "flows": ["FLOW-1"], "dependencies": ["TASK-4"], "specFilePath": ".agent/tasks/TASK-5.json", "passes": false},

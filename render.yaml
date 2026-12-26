@@ -21,7 +21,7 @@ services:
       - key: CHROMA_PERSIST_DIR
         value: /opt/render/project/src/chroma_data
       - key: CLONE_DATA_DIR
-        value: /opt/render/project/src/clones
+        value: ./clones
       # Secrets — configure these in the Render dashboard
       - key: GROQ_API_KEY
         sync: false

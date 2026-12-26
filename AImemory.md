@@ -11,6 +11,7 @@
 
 Checkout baseline at 2732bbc. Deployment remains unverified.
 
+- Render Free uses `rootDir: backend` and `CLONE_DATA_DIR=./clones` for `backend/clones/alucard/config.yaml`.
 - `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number).
 - `GET /health` returns status and version (strings) and clones (clone ID to integer document count). A failed count can return zero.
 - `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
@@ -29,7 +30,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - [x] GSD-00 Forensics at 2732bbc
 - [ ] GSD-01
   - [x] TASK-1 Verify the sandbox and initialize the CTO ledger
-  - [ ] TASK-2 Load the tracked Kafka clone on Render Free
+  - [x] TASK-2 Load the tracked Kafka clone on Render Free
   - [ ] TASK-3 Let Kafka answer in natural untruncated prose
   - [ ] TASK-4 Route by provider and preserve retryable failures
   - [ ] TASK-5 Complete the ordered free provider chain
@@ -85,6 +86,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 ## 6. Append-Only Execution Log
 
 - 2026-12-26 TASK-1 verified sandbox access and prerequisite mappings, initialized ledger. Config pytest 4 passed. Isolated GET /health returned HTTP 200 with valid JSON.
+- 2026-12-26 TASK-2 complete. Render loads tracked Kafka config locally. Backend pytest 116 passed, 8 warnings with shortened retry delays. Ruff, mypy and isolated curl GET /health JSON passed.
 
 # Archive
 
