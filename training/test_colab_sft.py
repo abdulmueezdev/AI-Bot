@@ -129,13 +129,18 @@ def test_trainer_setup(stack):
     stack.FastModel.get_peft_model.assert_called_once()
     assert stack.SFTConfig.call_args.kwargs["packing"]
     stack.EarlyStoppingCallback.assert_called_once()
+    assert_masked(trainer)
+
+
+def assert_masked(trainer):
+    """Check prompt exclusion and retained targets in both datasets."""
     for data in (trainer.train_dataset, trainer.eval_dataset):
         assert data["labels"][0] == -100
         assert max(data["labels"]) > 0
 
 
 @pytest.mark.parametrize("entry", ["notebook", "script"])
-@pytest.mark.parametrize("failure", [None, "manifest", "flush"])
+@pytest.mark.parametrize("failure", [None, "manifest", "overlap", "flush", "interrupt"])
 def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
     """Execute both entry points against disposable Drive, Hub and trainer doubles."""
     import json
@@ -152,6 +157,8 @@ def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
     splits = build_splits(corpus())
     if failure == "manifest":
         splits["test"][0]["sha256"] = ""
+    if failure == "overlap":
+        splits["val"][0]["source_id"] = splits["train"][0]["source_id"]
     for name, rows in splits.items():
         (tmp_path / f"{name}.jsonl").write_text(
             "".join(json.dumps(row) + "\n" for row in rows)
@@ -180,8 +187,9 @@ def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
     )
     if failure == "flush":
         colab.drive.flush_and_unmount.side_effect = RuntimeError("flush")
-    expected = {"manifest": ValueError, "flush": RuntimeError}
-    with pytest.raises(expected[failure]) if failure else nullcontext():
+
+    def launch():
+        """Run the selected entry with fresh arguments."""
         if entry == "notebook":
             answers = iter(["owner/private", "190", "10"])
             scope = {"input": lambda _: next(answers)}
@@ -204,11 +212,69 @@ def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
             )
             script.main()
 
+    if failure == "interrupt":
+        exercise_resume(stack, launch, colab)
+        assert colab.drive.flush_and_unmount.call_count == 2
+        assert colab.runtime.unassign.call_count == 2
+        return
+
+    expected = {
+        "manifest": pytest.raises(ValueError),
+        "overlap": pytest.raises(ValueError, match="source overlap"),
+        "flush": pytest.raises(RuntimeError, match="flush"),
+    }
+    with expected.get(failure, nullcontext()):
+        launch()
+
     colab.drive.flush_and_unmount.assert_called_once()
     colab.runtime.unassign.assert_called_once()
-    if failure == "manifest":
+    if failure in ("manifest", "overlap"):
         stack.cuda.get_device_name.assert_not_called()
         api.model_info.assert_not_called()
     else:
         api.model_info.assert_called_once_with("owner/private")
         assert stack.SFTConfig.call_args.kwargs["packing"]
+
+
+def exercise_resume(stack, launch, colab):
+    """Interrupt a second save and check the next launch resumes the sealed step."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from training.test_sft_checkpoints import save
+
+    factory = stack.SFTTrainer.side_effect
+    trainers = []
+
+    def create(**kwargs):
+        trainer = factory(**kwargs)
+        trainers.append(trainer)
+
+        def interrupt(resume_from_checkpoint):
+            assert resume_from_checkpoint is None
+            root = Path(stack.SFTConfig.call_args.kwargs["output_dir"])
+            save(root, 5)
+            callback = trainer.add_callback.call_args.args[0]
+            callback.on_save(None, SimpleNamespace(global_step=5), None)
+            save(root, 6)
+            raise KeyboardInterrupt
+
+        if len(trainers) == 1:
+            trainer.train.side_effect = interrupt
+        return trainer
+
+    stack.SFTTrainer.side_effect = create
+    with pytest.raises(KeyboardInterrupt):
+        launch()
+    colab.drive.flush_and_unmount.assert_called_once()
+    colab.runtime.unassign.assert_called_once()
+    launch()
+    first, resumed = trainers
+    root = Path(stack.SFTConfig.call_args.kwargs["output_dir"])
+    resumed.train.assert_called_once_with(
+        resume_from_checkpoint=str(root / "checkpoint-5")
+    )
+    assert (root / "checkpoint-5/optimizer.pt").read_bytes() == b"state"
+    assert not (root / "checkpoint-6").exists()
+    for trainer in (first, resumed):
+        assert_masked(trainer)

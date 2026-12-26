@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 34
-**Current Task:** TASK-34 Complete (GSD-06 in progress)
+**Tasks Completed:** 35
+**Current Task:** TASK-35 Complete (GSD-06 complete)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-27 TASK-35 complete. GSD-06 passed. CLI and notebook doubles rejected split overlap and resumed masked training from the last complete checkpoint after interruption. Training pytest 35 passed. CLI --dry-run smoke, notebook guards, py_compile, Ruff and mypy passed. Zero paid calls, no GPU allocation or live training.
 
 - 2026-12-27 TASK-34 complete. Colab notebook and CLI verified with CPU doubles through split validation, trainer setup and single release on success and errors. Training pytest 31 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 

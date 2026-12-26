@@ -31,23 +31,29 @@ def session(tmp_path, monkeypatch):
     monkeypatch.setattr(
         sft, "import_module", lambda _: SimpleNamespace(TrainerCallback=SimpleNamespace)
     )
-    args = dict(
-        gpu="NVIDIA L4",
-        used_cu=190,
-        planned_cu=10,
-        drive=Mock(),
-        runtime=Mock(),
-        api=api,
-    )
+    args = dict(drive=Mock(), runtime=Mock(), api=api)
 
-    def run(**changes):
+    def run(
+        *,
+        splits=None,
+        gpu: str = "NVIDIA L4",
+        used_cu: float = 190,
+        planned_cu: float = 10,
+    ):
+        releases = args["runtime"].unassign.call_count
         try:
             return sft.run_sft(
-                {}, tmp_path / "drive", "owner/private", **(args | changes)
+                splits or {},
+                tmp_path / "drive",
+                "owner/private",
+                gpu=gpu,
+                used_cu=used_cu,
+                planned_cu=planned_cu,
+                **args,
             )
         finally:
-            args["drive"].flush_and_unmount.assert_called_once()
-            args["runtime"].unassign.assert_called_once()
+            assert args["drive"].flush_and_unmount.call_count == releases + 1
+            assert args["runtime"].unassign.call_count == releases + 1
 
     return run, args, factory
 
@@ -136,13 +142,13 @@ def test_training_failure(session, flush):
         run()
 
 
-def test_changed_splits_start_separate_run(session, tmp_path):
+def test_changed_splits_start_separate_run(session):
     run, args, factory = session
     run()
     first = Path(factory.call_args.args[1])
     path = save(first, 5)
     (path / sft.MARKER).write_text(json.dumps(sft.manifest(path)))
-    sft.run_sft({"train": []}, tmp_path / "drive", "owner/private", **args)
+    run(splits={"train": []})
     assert Path(factory.call_args.args[1]) != first
     assert path.exists()
     factory.return_value.train.assert_called_with(resume_from_checkpoint=None)

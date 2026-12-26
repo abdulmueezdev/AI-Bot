@@ -105,12 +105,12 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-29 Combine parallel retrieval and temporal cues in both transports
   - [x] TASK-30 Prove private recall and temporal safety over HTTP
 - [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
-- [ ] GSD-06
+- [x] GSD-06
   - [x] TASK-31 Build validated CPU-only SFT splits
   - [x] TASK-32 Mask prompt tokens in packed Gemma training
   - [x] TASK-33 Resume checkpoints and release Colab even on errors
   - [x] TASK-34 Run the same guarded SFT path from Colab
-  - [ ] TASK-35 Verify SFT recovery and masking without consuming credits
+  - [x] TASK-35 Verify SFT recovery and masking without consuming credits
 - [ ] GSD-07
   - [ ] TASK-36 Lock the persona and temporal evaluation inputs
   - [ ] TASK-37 Measure slop, repetition and forgetting
@@ -184,6 +184,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-33 complete. CPU doubles verified L4 and CU preflight, Drive/private Hub recovery and release on errors. Training pytest 25 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 
 - 2026-12-27 TASK-34 complete. Colab notebook and CLI verified with CPU doubles through split validation, trainer setup and single release on success and errors. Training pytest 31 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
+
+- 2026-12-27 TASK-35 complete. GSD-06 passed. CLI and notebook doubles rejected split overlap and resumed masked training from the last complete checkpoint after interruption. Training pytest 35 passed. CLI --dry-run smoke, notebook guards, py_compile, Ruff and mypy passed. Zero paid calls, no GPU allocation or live training.
 
 # Archive
 
