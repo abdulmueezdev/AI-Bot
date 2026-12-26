@@ -31,3 +31,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [ ] low | TASK-37 | Use original synthetic examples with one target phrase per response and pooled excess four-grams — deterministic offline scoring without an external judge (alternative: judge-rated slop).
 - [x] low | TASK-41 | Drop suspect votes in memory and redact email matches even for unknown domains to avoid retaining private data or refreshing suffix lists online (alternative: persist a quarantine queue).
 - [x] low | TASK-42 | Exclude contradictory labels on identical scrubbed pairs and count each replay completion once to prevent inflated thresholds (alternative: count each distinct rating and source).
+- [x] low | TASK-43 | Freeze the first private upload per UTC ISO week and require identical bytes on replay to avoid changing an existing review batch (alternative: overwrite on retry).

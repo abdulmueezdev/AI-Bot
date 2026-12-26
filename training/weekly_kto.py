@@ -7,6 +7,7 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from importlib.util import find_spec
 
 import httpx
@@ -230,3 +231,39 @@ def prepare_batch(manifest: bytes) -> list[Example]:
         return []
     required = (3 * len(votes) + 6) // 7
     return votes + _anchors(manifest, required, {v.completion for v in votes})
+
+
+def publish_week(
+    manifest: bytes,
+    *,
+    dry_run: bool = True,
+    scheduled_at: datetime | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> str:
+    """Prepare a gated batch for the supplied schedule instant or current UTC week."""
+    from training.kto_publish import publish
+
+    instant = scheduled_at or datetime.now(UTC)
+    if instant.utcoffset() is None:
+        raise ExportError("Schedule requires a timezone")
+    week = instant.astimezone(UTC).strftime("%G-W%V")
+    examples = prepare_batch(manifest)
+    if not examples:
+        return "skipped"
+    if dry_run is not False:
+        return "dry-run"
+    data = "".join(
+        json.dumps({"prompt": e.prompt, "completion": e.completion, "label": e.label})
+        + "\n"
+        for e in examples
+    ).encode()
+    previous = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)
+    try:
+        publish(week, data, transport)
+        return week
+    except Exception:
+        pass
+    finally:
+        logging.disable(previous)
+    raise ExportError("Weekly publication failed")
