@@ -42,6 +42,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Migration 003 creates the RLS etl_checkpoint singleton. Only service_role receives read and column update grants. Revision checks protect shared request reservations and confirmed offsets keyed by ordered chunk digest. Migration 004 provides service_role RPC public.commit_knowledge(batch jsonb, growth bigint) for 1–25 stable-key upserts. Returns written count or zero on projected capacity pause. Growth covers batch row, checkpoint and index bytes.
 
+- Offline weekly export uses SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to page message_feedback. Only sanitized prompt, answer, optional reason and rating leave the scrubber. Invalid votes are dropped and export errors abort the batch.
+
 ## 3. Model/Corpus Registry
 
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-001` (512 dimensions). Provider availability unverified.
@@ -123,7 +125,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-39 Produce matching CTO scorecards
   - [x] TASK-40 Prove reproducible evaluation and invalid-input rejection
 - [ ] GSD-08
-  - [ ] TASK-41 Scrub feedback before it can leave the export job
+  - [x] TASK-41 Scrub feedback before it can leave the export job
   - [ ] TASK-42 Enforce clean vote minimums and human replay
   - [ ] TASK-43 Publish eligible sanitized batches privately and prepare the issue
   - [ ] TASK-44 Train a KTO candidate offline with guaranteed shutdown
@@ -201,6 +203,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-39 complete. Offline CLI smoke passed with matching JSON and Markdown across five simulated gates. Eval pytest 43 passed. py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-40 complete. GSD-07 passed. Two CLI smoke runs produced identical simulated JSON and matching Markdown. All 25 damaged input cases failed without reports. Eval pytest 44 passed. py_compile, Ruff and mypy passed.
+
+- 2026-12-27 TASK-41 complete. Training pytest 60 passed. Synthetic API smoke passed. Presidio removed all seeded names, emails and phones across three fields. Injection and failure checks, py_compile, Ruff and mypy passed.
 
 # Archive
 
