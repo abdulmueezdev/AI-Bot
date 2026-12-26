@@ -1,7 +1,7 @@
 # Project Structure
 
 ```
-.github/workflows/    CI and scheduled Supabase corpus count
+.github/workflows/    CI, scheduled Supabase corpus count and weekly KTO preparation
 backend/              FastAPI service
   app/                Chat, retrieval, memory and ingestion
     routers/          Calendar, session and owner memory/feedback endpoints

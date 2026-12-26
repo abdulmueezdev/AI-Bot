@@ -1,5 +1,6 @@
 """Private offline feedback export. Only sanitized votes leave this process boundary."""
 
+import argparse
 import hashlib
 import json
 import logging
@@ -277,3 +278,22 @@ def publish_week(
     finally:
         logging.disable(previous)
     raise ExportError("Weekly publication failed")
+
+
+def main() -> int:
+    """Run the scheduler with explicit publication opt-in and status-only logs."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--publish", action="store_true")
+    args = parser.parse_args()
+    try:
+        manifest = os.getenv("KTO_ANCHORS_JSON", "").encode()
+        result = publish_week(manifest, dry_run=not args.publish)
+    except Exception:
+        print("Weekly KTO failed")
+        return 1
+    print(f"Weekly KTO {result}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

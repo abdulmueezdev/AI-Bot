@@ -2,6 +2,8 @@
 
 import base64
 import json
+import sys
+from datetime import UTC
 from datetime import datetime
 from typing import Any
 
@@ -135,3 +137,35 @@ def test_no_writes(manifest: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(job, "export_feedback", lambda: feedback(49, 30))
     assert run(manifest, providers) == "skipped"
     assert not providers.calls
+
+
+def test_scheduler(
+    manifest: bytes, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exercise the scheduled command through isolated Hub and issue endpoints."""
+    providers = Providers()
+    week = datetime.now(UTC).strftime("%G-W%V")
+    monkeypatch.setattr(sys.modules[__name__], "WEEK", week)
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", providers)
+    monkeypatch.setenv("KTO_ANCHORS_JSON", manifest.decode())
+    monkeypatch.setattr(sys, "argv", ["training.weekly_kto"])
+    assert job.main() == 0
+    assert capsys.readouterr().out == "Weekly KTO dry-run\n"
+    sys.argv.append("--publish")
+    monkeypatch.setattr(job, "export_feedback", lambda: feedback(49, 30))
+    assert job.main() == 0
+    assert capsys.readouterr().out == "Weekly KTO skipped\n"
+    assert not providers.calls
+
+    monkeypatch.setattr(job, "export_feedback", lambda: feedback(50, 30))
+    providers.private = False
+    assert job.main() == 1
+    assert capsys.readouterr().out == "Weekly KTO failed\n"
+    assert not providers.files and not providers.issues
+
+    providers.private = True
+    for _ in range(2):
+        assert job.main() == 0
+        assert capsys.readouterr().out == f"Weekly KTO {week}\n"
+    assert len(providers.files) == len(providers.issues) == 1
+    assert "colab_kto_gemma4_12b.ipynb" in providers.issues[0]["body"]

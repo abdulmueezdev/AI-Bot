@@ -48,6 +48,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Offline publish_week defaults to dry run. Live mode uses HF_DATASET_REPO and HF_TOKEN for private data/YYYY-Www.jsonl (UTC ISO week, prompt/completion/label), then GITHUB_REPOSITORY and GITHUB_TOKEN for one review issue linking the main branch notebook. Serialize runs per week.
 
+- Sunday 02:00 UTC weekly-kto.yml serializes python -m training.weekly_kto --publish with contents read and issues write. KTO_ANCHORS_JSON must match the reviewed digest for eligible batches. CLI defaults to dry run.
+
 - Offline KTO checks the private weekly revision against canonical scrubbed votes and the pinned MyDrive/kto/anchors.json replay suffix before training. Shared L4 and 200 CU monthly guard applies.
 
 ## 3. Model/Corpus Registry
@@ -139,7 +141,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-42 Enforce clean vote minimums and human replay
   - [x] TASK-43 Publish eligible sanitized batches privately and prepare the issue
   - [x] TASK-44 Train a KTO candidate offline with guaranteed shutdown
-  - [ ] TASK-45 Schedule the weekly pipeline with minimal permissions
+  - [x] TASK-45 Schedule the weekly pipeline with minimal permissions
   - [ ] TASK-46 Verify the weekly privacy gate and full two-loop walkthrough
 
 ## 6. Append-Only Execution Log
@@ -221,6 +223,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-43 complete. Training pytest 78 passed. Isolated API smoke passed with zero dry-run writes and one private revision and issue on replay. Ruff, mypy and py_compile passed.
 
 - 2026-12-27 TASK-44 complete. Training pytest 85 passed. CPU API smoke passed with Presidio and 50/30 votes plus 35 anchors. Notebook shutdown verified on training and flush failures. Ruff, mypy and py_compile passed. No GPU run.
+
+- 2026-12-27 TASK-45 complete. Training pytest 86 passed. YAML, Ruff, mypy and py_compile passed. Isolated CLI smoke skipped empty feedback. Synthetic privacy failure blocked publication and eligible retry produced one upload and issue.
 
 # Archive
 
