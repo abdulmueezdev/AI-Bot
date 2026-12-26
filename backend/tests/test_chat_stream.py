@@ -1,36 +1,16 @@
 """Exercise SSE through the application with a controlled provider."""
 
 import json
-from collections.abc import Iterator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.vector_store import RetrievalResult
 from tests.test_llm_stream import DONE, Wire, event
 
 URL = "/api/chat/stream/alucard"
-
-
-@pytest.fixture
-def memory(mock_retrieval_results: list[RetrievalResult]) -> Iterator[MagicMock]:
-    """Supply deterministic retrieval and keep writes in the fixture."""
-    manager = MagicMock()
-    manager._check_session_timeout.return_value = False
-    manager.get_session_context = AsyncMock(return_value=[])
-    manager.get_entity_context = AsyncMock(return_value=[])
-    manager.get_episodic_context = AsyncMock(return_value=["episode"])
-    manager.get_dialectic_context = AsyncMock(return_value=[])
-    manager.store_interaction = AsyncMock()
-    with (
-        patch("app.orchestrator.get_memory_manager", return_value=manager),
-        patch("app.orchestrator.embed_query", return_value=[0.1]),
-        patch("app.orchestrator.vector_query", return_value=mock_retrieval_results[:1]),
-    ):
-        yield manager
 
 
 @pytest.mark.parametrize("status", [200, 422, 503, 502])

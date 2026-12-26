@@ -31,7 +31,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 ## 5. GSD Module Board
 
 - [x] GSD-00 Forensics at 2732bbc
-- [ ] GSD-01
+- [x] GSD-01
   - [x] TASK-1 Verify the sandbox and initialize the CTO ledger
   - [x] TASK-2 Load the tracked Kafka clone on Render Free
   - [x] TASK-3 Let Kafka answer in natural untruncated prose
@@ -39,7 +39,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-5 Complete the ordered free provider chain
   - [x] TASK-6 Stream real provider deltas safely
   - [x] TASK-7 Serve SSE alongside legacy JSON chat
-  - [ ] TASK-8 Prove the chat and Render contract end to end
+  - [x] TASK-8 Prove the chat and Render contract end to end
 - [ ] GSD-02
   - [ ] TASK-9 Store dated 512d knowledge chunks safely
   - [ ] TASK-10 Return ranked hybrid corpus matches
@@ -95,6 +95,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-5 complete. Five-slot failover and thought filtering. Backend pytest 124 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 after five attempts).
 - 2026-12-26 TASK-6 complete. Provider deltas stream with thought filtering and failover before visible output only. Backend pytest 130 passed, 10 warnings with shortened retry delays. Ruff, mypy and offline CLI smoke passed (two visible deltas, clean closure).
 - 2026-12-26 TASK-7 complete. Shared JSON and SSE pipeline. Backend pytest 135 passed, 10 warnings with shortened retry delays. Ruff, mypy and controlled Uvicorn smoke passed (first delta before completion, stable ID, metadata, JSON, health and calendar).
+- 2026-12-26 TASK-8 complete. GSD-01 passed. Backend pytest 146 passed, 10 warnings. Ruff, mypy and isolated Uvicorn smoke passed (health, calendar, full prose and retryable 503 on JSON and SSE). No stale model references.
 
 # Archive
 

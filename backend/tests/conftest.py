@@ -7,10 +7,10 @@ environment patches so no real API calls are ever made during testing.
 from __future__ import annotations
 
 import os
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -168,3 +168,21 @@ def tmp_persona_file(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     return persona_file
+
+
+@pytest.fixture
+def memory(mock_retrieval_results: list[Any]) -> Iterator[MagicMock]:
+    """Supply deterministic retrieval and keep writes in the fixture."""
+    manager = MagicMock()
+    manager._check_session_timeout.return_value = False
+    manager.get_session_context = AsyncMock(return_value=[])
+    manager.get_entity_context = AsyncMock(return_value=[])
+    manager.get_episodic_context = AsyncMock(return_value=["episode"])
+    manager.get_dialectic_context = AsyncMock(return_value=[])
+    manager.store_interaction = AsyncMock()
+    with (
+        patch("app.orchestrator.get_memory_manager", return_value=manager),
+        patch("app.orchestrator.embed_query", return_value=[0.1]),
+        patch("app.orchestrator.vector_query", return_value=mock_retrieval_results[:1]),
+    ):
+        yield manager
