@@ -13,3 +13,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [ ] low | TASK-7 | Count retrieved episodes and entities and cite distinct prompt source files — separates memory hits from knowledge retrieval without exposing memory text (alternative: count session messages too)
 - [ ] low | TASK-9 | Use a caller-supplied stable chunk_key primary key — source and chunk position survive content corrections (alternative: content hash)
 - [ ] low | TASK-10 | Limit each search channel and results to 80 to match the HNSW search budget (alternative: unbounded lexical candidates)
+- [ ] low | TASK-11 | Require read committed semantics for anonymous capacity checks — a fixed snapshot can miss commits after waiting on the owner lock (alternative: maintain per-account counters)
