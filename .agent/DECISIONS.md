@@ -20,3 +20,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [x] low | TASK-18 | Reserve UTF-8 byte estimates plus overhead and count attempts for a rolling day to avoid tokenizer and reset-time assumptions (alternative: local token counts and calendar days).
 - [x] low | TASK-19 | Serialize batch capacity checks and stable-key writes in one service-role RPC — concurrent clients can race between separate reads and writes (alternative: client-side capacity check).
 - [ ] low | TASK-21 | Lock embedder.py to gemini-embedding-001 at 512d regardless of stale env overrides — prevents silent 768d/512d mismatch against halfvec(512) (alternative: read model and dimension from Settings at call time)
+- [ ] low | TASK-22 | Route alucard retrieval and health counts to knowledge_chunks/hybrid_search_kafka while keeping other clones on legacy documents — avoids mixing 512d and legacy 768d vectors (alternative: migrate all clones at once)

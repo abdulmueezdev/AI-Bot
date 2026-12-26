@@ -240,3 +240,189 @@ def test_get_client_raises(monkeypatch):
     
     with pytest.raises(RuntimeError, match="SUPABASE_URL and SUPABASE_KEY must be set in environment variables."):
         vector_store._get_client()
+
+
+@pytest.mark.asyncio
+async def test_kafka_hybrid_rpc_args_ties_and_provenance(monkeypatch):
+    import json
+
+    rows = [
+        {
+            "chunk_key": "k/b",
+            "domain": "kafka_canon",
+            "era_year": 1924,
+            "context_header": "[Source: The Trial | Section: Ch 1 | Era: 1924 | Domain: kafka_canon]",
+            "content": "Joseph K. awoke.",
+            "score": 1 / 61 + 1 / 62,
+        },
+        {
+            "chunk_key": "k/a",
+            "domain": "classical_antiquity",
+            "era_year": 1911,
+            "context_header": "[Source: Republic | Section: Book I | Era: 1911 | Domain: classical_antiquity]",
+            "content": "Justice examined.",
+            "score": 1 / 61 + 1 / 62,
+        },
+        {
+            "chunk_key": "k/c",
+            "domain": "era_encyclopedia",
+            "era_year": 1911,
+            "context_header": "Prague entry",
+            "content": "Bohemia capital.",
+            "score": 1 / 63,
+        },
+    ]
+    fake_rpc_client = FakeRPCClient(rows)
+    monkeypatch.setattr(vector_store, "_get_client", lambda: fake_rpc_client)
+
+    results = await vector_store.query("alucard", [0.1] * 512, query_text="  court  ")
+    assert fake_rpc_client._last_rpc_name == "hybrid_search_kafka"
+    params = fake_rpc_client._last_rpc_params
+    assert params["query_text"] == "court"
+    assert isinstance(params["query_embedding"], str)
+    assert len(json.loads(params["query_embedding"])) == 512
+    assert params["match_count"] == 40
+    assert [r.metadata["chunk_key"] for r in results] == ["k/a", "k/b", "k/c"]
+    assert [r.metadata["rrf_rank"] for r in results] == [1, 2, 3]
+    assert results[0].metadata["source_file"] == "Republic"
+    assert results[1].metadata["source_file"] == "The Trial"
+    assert results[2].metadata["source_file"] == "Prague entry"
+    assert results[0].metadata["domain"] == "classical_antiquity"
+    assert results[0].metadata["era_year"] == 1911
+    assert results[0].metadata["retrieval_mode"] == "hybrid_rrf"
+    assert results[0].similarity == pytest.approx(1 / 61 + 1 / 62, abs=1e-12)
+
+
+@pytest.mark.asyncio
+async def test_kafka_hybrid_limits_and_edge_cases(monkeypatch):
+    many_rows = [
+        {
+            "chunk_key": f"k/{i:03d}",
+            "domain": "kafka_canon",
+            "era_year": 1924,
+            "context_header": "[Source: Castle | Section: Ch 1]",
+            "content": f"passage {i}",
+            "score": 1.0 / (60 + i + 1),
+        }
+        for i in range(60)
+    ]
+    fake_rpc_client = FakeRPCClient(many_rows)
+    monkeypatch.setattr(vector_store, "_get_client", lambda: fake_rpc_client)
+
+    default_results = await vector_store.query("alucard", [0.1] * 512, query_text="castle")
+    assert len(default_results) == 40
+    assert fake_rpc_client._last_rpc_params["match_count"] == 40
+
+    await vector_store.query("alucard", [0.1] * 512, query_text="castle", top_k=120)
+    assert fake_rpc_client._last_rpc_params["match_count"] == 80
+
+    assert await vector_store.query("alucard", [0.1] * 512, top_k=0) == []
+    assert await vector_store.query("alucard", None, query_text="   ") == []
+
+    with pytest.raises(ValueError, match="512"):
+        await vector_store.query("alucard", [0.1] * 768, query_text="court")
+
+    failing_client = FakeRPCClient([], should_raise=True)
+    monkeypatch.setattr(vector_store, "_get_client", lambda: failing_client)
+    assert await vector_store.query("alucard", [0.1] * 512, query_text="court") == []
+
+    empty_client = FakeRPCClient([])
+    monkeypatch.setattr(vector_store, "_get_client", lambda: empty_client)
+    assert await vector_store.query("alucard", [0.1] * 512, query_text="court") == []
+
+
+@pytest.mark.asyncio
+async def test_kafka_collection_count_uses_knowledge_chunks(monkeypatch):
+    recorded: dict = {}
+
+    class RecordingCountClient:
+        def table(self, name):
+            recorded["table"] = name
+            return self
+
+        def select(self, *args, **kwargs):
+            recorded["select_args"] = args
+            recorded["select_kwargs"] = kwargs
+            return self
+
+        def eq(self, key, val):
+            recorded["eq"] = (key, val)
+            return self
+
+        def execute(self):
+            return FakeResponse(data=[], count=17)
+
+    monkeypatch.setattr(vector_store, "_get_client", lambda: RecordingCountClient())
+    assert await vector_store.get_collection_count("alucard") == 17
+    assert recorded["table"] == "knowledge_chunks"
+    assert recorded["select_args"] == ("chunk_key",)
+    assert recorded["select_kwargs"] == {"count": "exact", "head": True}
+    assert "eq" not in recorded
+
+
+@pytest.mark.asyncio
+async def test_kafka_hybrid_smoke_against_isolated_postgres(monkeypatch):
+    import json
+    from pathlib import Path
+    from tests.postgres import run_sql
+
+    migration = (
+        Path(__file__).parents[1] / "supabase/migrations/001_hybrid_rag_halfvec.sql"
+    ).read_text(encoding="utf-8")
+
+    def sql_literal(value: str | None) -> str:
+        return "NULL" if value is None else "'" + value.replace("'", "''") + "'"
+
+    class PsqlClient:
+        def rpc(self, name, params):
+            assert name == "hybrid_search_kafka"
+            vec = params["query_embedding"]
+            vec_sql = "NULL" if vec is None else f"{sql_literal(vec)}::extensions.halfvec(512)"
+            sql = f"""
+            CREATE ROLE anon;
+            CREATE ROLE authenticated;
+            {migration}
+            INSERT INTO knowledge_chunks (chunk_key, domain, era_year, context_header, content, embedding)
+            VALUES
+              ('b', 'kafka_canon', 1924, '[Source: Trial | Section: Ch 1]', 'court', array_fill(1::real, ARRAY[512])),
+              ('a', 'classical_antiquity', 1911, '[Source: Republic | Section: Book I]', 'trial court',
+               array_fill(1::real, ARRAY[256]) || array_fill(0::real, ARRAY[256]));
+            SET ROLE anon;
+            SELECT coalesce(json_agg(t), '[]'::json) FROM (
+                SELECT chunk_key, domain, era_year, context_header, content, score
+                FROM public.hybrid_search_kafka(
+                    {sql_literal(params["query_text"])}, {vec_sql}, {int(params["match_count"])}
+                )
+            ) t;
+            """
+            raw = run_sql(sql).strip()
+            return type("Exec", (), {"execute": lambda self: FakeResponse(data=json.loads(raw))})()
+
+        def table(self, name):
+            assert name == "knowledge_chunks"
+            return self
+
+        def select(self, *args, **kwargs):
+            return self
+
+        def execute(self):
+            sql = f"""
+            CREATE ROLE anon;
+            CREATE ROLE authenticated;
+            {migration}
+            INSERT INTO knowledge_chunks (chunk_key, domain, era_year, context_header, content, embedding)
+            VALUES
+              ('b', 'kafka_canon', 1924, '[Source: Trial | Section: Ch 1]', 'court', array_fill(1::real, ARRAY[512])),
+              ('a', 'classical_antiquity', 1911, '[Source: Republic | Section: Book I]', 'trial court',
+               array_fill(1::real, ARRAY[256]) || array_fill(0::real, ARRAY[256]));
+            SET ROLE anon;
+            SELECT count(*) FROM public.knowledge_chunks;
+            """
+            count = int(run_sql(sql).strip().splitlines()[-1])
+            return FakeResponse(data=[], count=count)
+
+    monkeypatch.setattr(vector_store, "_get_client", lambda: PsqlClient())
+    results = await vector_store.query("alucard", [1.0] * 512, query_text="court")
+    assert [r.metadata["chunk_key"] for r in results] == ["a", "b"]
+    assert [r.metadata["rrf_rank"] for r in results] == [1, 2]
+    assert await vector_store.get_collection_count("alucard") == 2

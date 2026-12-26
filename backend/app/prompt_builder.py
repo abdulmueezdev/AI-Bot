@@ -339,7 +339,10 @@ def build_prompt(
         context_chunks_used = 0
 
         for result in retrieval_results:
-            if result.similarity < get_settings().similarity_threshold:
+            if (
+                result.metadata.get("retrieval_mode") not in ("hybrid_rrf", "reranked")
+                and result.similarity < get_settings().similarity_threshold
+            ):
                 continue
 
             chunk_text = f"[Source: {result.metadata.get('source_file', 'unknown')}]\n{result.text}"

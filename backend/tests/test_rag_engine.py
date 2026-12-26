@@ -28,56 +28,61 @@ class TestVectorQuery:
         rpc_response = MagicMock()
         rpc_response.data = [
             {
-                "id": "id1",
-                "clone_id": "alucard",
+                "chunk_key": "id1",
+                "domain": "kafka_canon",
+                "era_year": 1924,
+                "context_header": "[Source: diaries.md | Section: Ch 1]",
                 "content": "Alucard believes hope is the cruelest instrument.",
-                "metadata": {"source_file": "diaries.md", "clone_id": "alucard"},
-                "similarity": 0.92,
+                "score": 0.032,
             },
             {
-                "id": "id2",
-                "clone_id": "alucard",
+                "chunk_key": "id2",
+                "domain": "kafka_canon",
+                "era_year": 1924,
+                "context_header": "[Source: parables.md | Section: Ch 1]",
                 "content": "The burden of knowledge is to act.",
-                "metadata": {"source_file": "parables.md", "clone_id": "alucard"},
-                "similarity": 0.85,
+                "score": 0.016,
             },
         ]
         mock_supabase_client.rpc.return_value.execute.return_value = rpc_response
 
         with patch("app.vector_store._get_client", return_value=mock_supabase_client):
-            results = await query("alucard", [0.1] * 768)
+            results = await query("alucard", [0.1] * 512, query_text="hope")
 
         assert len(results) == 2
         assert results[0].similarity >= results[1].similarity
+        assert results[0].metadata["source_file"] == "diaries.md"
 
     async def test_similarity_extracted_from_rpc_response(
         self, mock_supabase_client: MagicMock
     ) -> None:
-        """Similarity should be extracted from the RPC response."""
+        """Score should be extracted from the RPC response."""
         rpc_response = MagicMock()
         rpc_response.data = [
             {
-                "id": "id1",
-                "clone_id": "alucard",
+                "chunk_key": "id1",
+                "domain": "kafka_canon",
+                "era_year": 1924,
+                "context_header": "diaries.md",
                 "content": "Hope is the cruelest instrument.",
-                "metadata": {"clone_id": "alucard"},
-                "similarity": 0.92,
+                "score": 0.0325,
             },
             {
-                "id": "id2",
-                "clone_id": "alucard",
+                "chunk_key": "id2",
+                "domain": "kafka_canon",
+                "era_year": 1924,
+                "context_header": "parables.md",
                 "content": "Knowledge is a burden.",
-                "metadata": {"clone_id": "alucard"},
-                "similarity": 0.85,
+                "score": 0.0162,
             },
         ]
         mock_supabase_client.rpc.return_value.execute.return_value = rpc_response
 
         with patch("app.vector_store._get_client", return_value=mock_supabase_client):
-            results = await query("alucard", [0.1] * 768)
+            results = await query("alucard", [0.1] * 512, query_text="hope")
 
-        assert results[0].similarity == pytest.approx(0.92, abs=0.01)
-        assert results[1].similarity == pytest.approx(0.85, abs=0.01)
+        assert results[0].similarity == pytest.approx(0.0325, abs=1e-6)
+        assert results[1].similarity == pytest.approx(0.0162, abs=1e-6)
 
     async def test_empty_results_returns_empty_list(
         self, mock_supabase_client: MagicMock
@@ -88,7 +93,7 @@ class TestVectorQuery:
         mock_supabase_client.rpc.return_value.execute.return_value = rpc_response
 
         with patch("app.vector_store._get_client", return_value=mock_supabase_client):
-            results = await query("alucard", [0.1] * 768)
+            results = await query("alucard", [0.1] * 512, query_text="hope")
 
         assert results == []
 
@@ -106,18 +111,17 @@ class TestVectorQuery:
     async def test_clone_isolation_enforced(
         self, mock_supabase_client: MagicMock
     ) -> None:
-        """Query should pass clone_id as filter_clone_id to the RPC call."""
+        """Non-Kafka clones should still pass filter_clone_id to match_documents."""
         rpc_response = MagicMock()
         rpc_response.data = []
         mock_supabase_client.rpc.return_value.execute.return_value = rpc_response
 
         with patch("app.vector_store._get_client", return_value=mock_supabase_client):
-            await query("alucard", [0.1] * 768)
+            await query("bob", [0.1] * 768)
 
-        # Verify clone_id was passed as filter
         call_args = mock_supabase_client.rpc.call_args
         assert call_args[0][0] == "match_documents"
-        assert call_args[0][1]["filter_clone_id"] == "alucard"
+        assert call_args[0][1]["filter_clone_id"] == "bob"
 
     async def test_respects_top_k_parameter(
         self, mock_supabase_client: MagicMock
@@ -128,10 +132,11 @@ class TestVectorQuery:
         mock_supabase_client.rpc.return_value.execute.return_value = rpc_response
 
         with patch("app.vector_store._get_client", return_value=mock_supabase_client):
-            await query("alucard", [0.1] * 768, top_k=3)
+            await query("alucard", [0.1] * 512, query_text="court", top_k=3)
 
         call_args = mock_supabase_client.rpc.call_args
-        assert call_args[0][1]["match_count"] == 12
+        assert call_args[0][0] == "hybrid_search_kafka"
+        assert call_args[0][1]["match_count"] == 3
 
 
 @pytest.mark.asyncio

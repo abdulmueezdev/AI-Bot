@@ -47,7 +47,7 @@ class TestHandleChat:
         mock_generate: AsyncMock,
     ) -> None:
         """Full pipeline should chain: embed → search → build prompt → call LLM."""
-        mock_embed.return_value = [0.1] * 768
+        mock_embed.return_value = [0.1] * 512
 
         from app.vector_store import RetrievalResult
 
@@ -94,7 +94,7 @@ class TestHandleChat:
         message: str,
     ) -> None:
         """ChatResult should have all required fields populated."""
-        mock_embed.return_value = [0.1] * 768
+        mock_embed.return_value = [0.1] * 512
         mock_vector.return_value = []
 
         from app.llm_client import LLMResponse

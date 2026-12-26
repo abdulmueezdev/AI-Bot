@@ -11,6 +11,9 @@ Supabase pgvector (persistent cloud storage) in Phase 4A.
 from __future__ import annotations
 
 import json
+import math
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,7 +24,12 @@ from app.config import get_settings
 
 logger = structlog.get_logger(__name__)
 
-# Module-level client (initialized on first use)
+KAFKA_CLONE_ID = "alucard"
+HYBRID_VECTOR_DIM = 512
+HYBRID_DEFAULT_TOP_K = 40
+HYBRID_MAX_TOP_K = 80
+_SOURCE_HEADER_RE = re.compile(r"\[Source:\s*([^|\]]+)")
+
 _client: Client | None = None
 
 
@@ -103,30 +111,164 @@ async def add_documents(
     return len(rows)
 
 
+def _validate_hybrid_embedding(embedding: Sequence[float]) -> str:
+    """Validate and compact a 512d finite vector for pgvector halfvec(512)."""
+    if len(embedding) != HYBRID_VECTOR_DIM:
+        raise ValueError(
+            f"Expected {HYBRID_VECTOR_DIM}-dimensional embedding, got {len(embedding)}"
+        )
+    values: list[float] = []
+    for item in embedding:
+        if not isinstance(item, (int, float)) or isinstance(item, bool) or not math.isfinite(item):
+            raise ValueError("Embedding values must be finite numbers")
+        values.append(float(item))
+    return json.dumps(values, separators=(",", ":"))
+
+
+def _citation_source(context_header: str | None, chunk_key: str) -> str:
+    """Extract a stable citation label from a chunk header."""
+    if isinstance(context_header, str):
+        match = _SOURCE_HEADER_RE.search(context_header)
+        if match and match.group(1).strip():
+            return match.group(1).strip()
+        stripped = context_header.strip()
+        if stripped:
+            return stripped
+    return chunk_key
+
+
+def _query_kafka_hybrid(
+    clone_id: str,
+    query_embedding: Sequence[float] | None,
+    *,
+    query_text: str | None,
+    top_k: int | None,
+) -> list[RetrievalResult]:
+    """Retrieve ranked public evidence via hybrid_search_kafka RRF RPC."""
+    encoded_vec = (
+        _validate_hybrid_embedding(query_embedding)
+        if query_embedding is not None
+        else None
+    )
+    clean_text = (
+        query_text.strip()
+        if isinstance(query_text, str) and query_text.strip()
+        else None
+    )
+    if clean_text is None and encoded_vec is None:
+        return []
+
+    limit = (
+        HYBRID_DEFAULT_TOP_K
+        if top_k is None
+        else max(0, min(int(top_k), HYBRID_MAX_TOP_K))
+    )
+    if limit == 0:
+        return []
+
+    client = _get_client()
+    try:
+        response = client.rpc(
+            "hybrid_search_kafka",
+            {
+                "query_text": clean_text,
+                "query_embedding": encoded_vec,
+                "match_count": limit,
+            },
+        ).execute()
+    except Exception as exc:
+        logger.warning(
+            "vector_query_failed",
+            clone_id=clone_id,
+            error=str(exc),
+        )
+        return []
+
+    by_key: dict[str, tuple[float, str, dict[str, Any]]] = {}
+    for row in response.data or []:
+        if not isinstance(row, dict):
+            continue
+        chunk_key = row.get("chunk_key")
+        content = row.get("content")
+        raw_score = row.get("score")
+        if not isinstance(chunk_key, str) or not chunk_key or not isinstance(content, str):
+            continue
+        if isinstance(raw_score, bool) or raw_score is None:
+            continue
+        try:
+            score = float(raw_score)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(score):
+            continue
+
+        context_header = row.get("context_header")
+        existing = by_key.get(chunk_key)
+        if existing is None or score > existing[0]:
+            by_key[chunk_key] = (
+                score,
+                content,
+                {
+                    "clone_id": clone_id,
+                    "chunk_key": chunk_key,
+                    "domain": row.get("domain"),
+                    "era_year": row.get("era_year"),
+                    "context_header": context_header,
+                    "source_file": _citation_source(context_header, chunk_key),
+                    "rrf_score": score,
+                    "retrieval_mode": "hybrid_rrf",
+                },
+            )
+
+    ordered = sorted(by_key.items(), key=lambda item: (-item[1][0], item[0]))[:limit]
+    results = [
+        RetrievalResult(
+            text=content,
+            similarity=score,
+            metadata={**meta, "rrf_rank": rank},
+        )
+        for rank, (_, (score, content, meta)) in enumerate(ordered, start=1)
+    ]
+
+    logger.info(
+        "vector_query_complete",
+        clone_id=clone_id,
+        retrieval_mode="hybrid_rrf",
+        final_count=len(results),
+        top_score=results[0].similarity if results else 0.0,
+    )
+    return results
+
+
 async def query(
     clone_id: str,
-    query_embedding: list[float],
+    query_embedding: list[float] | None,
     *,
+    query_text: str | None = None,
     top_k: int | None = None,
 ) -> list[RetrievalResult]:
-    """Query a clone's documents for similar chunks via Supabase RPC.
+    """Query a clone's documents via Supabase RPC.
 
-    Args:
-        clone_id: The clone identifier — queries are strictly isolated.
-        query_embedding: The query's embedding vector.
-        top_k: Number of results to retrieve (defaults to config).
-
-    Returns:
-        List of RetrievalResult sorted by descending similarity.
-        Empty list if no matching documents exist.
+    Routes Kafka queries through hybrid_search_kafka (512d RRF) and preserves
+    the legacy match_documents path for other clones.
     """
+    if clone_id == KAFKA_CLONE_ID:
+        return _query_kafka_hybrid(
+            clone_id,
+            query_embedding,
+            query_text=query_text,
+            top_k=top_k,
+        )
+
+    if query_embedding is None:
+        raise ValueError("query_embedding is required for non-Kafka vector queries")
+
     import random
 
     settings = get_settings()
     if top_k is None:
         top_k = settings.top_k_results
 
-    # Over-fetch for diversity sampling
     fetch_k = top_k * 4
     client = _get_client()
 
@@ -158,10 +300,8 @@ async def query(
                 )
             )
 
-    # Sort by descending similarity (RPC already does this, but be safe)
     results.sort(key=lambda r: r.similarity, reverse=True)
 
-    # Deduplicate exact text
     seen_texts = set()
     deduped_results = []
     for r in results:
@@ -169,7 +309,6 @@ async def query(
             seen_texts.add(r.text)
             deduped_results.append(r)
 
-    # Filter by threshold BEFORE sampling so we don't throw away good chunks
     filtered_results = [
         r for r in deduped_results if r.similarity >= settings.similarity_threshold
     ]
@@ -177,13 +316,10 @@ async def query(
     if len(filtered_results) <= top_k:
         final_results = filtered_results
     else:
-        # Keep the absolute top 1 to guarantee highest relevance, sample the rest
         guaranteed = filtered_results[:1]
         pool = filtered_results[1:]
         sampled = random.sample(pool, top_k - 1)
         final_results = guaranteed + sampled
-
-        # Re-sort descending
         final_results.sort(key=lambda r: r.similarity, reverse=True)
 
     logger.info(
@@ -199,16 +335,16 @@ async def query(
 
 
 async def get_collection_count(clone_id: str) -> int:
-    """Get the number of documents for a clone.
-
-    Args:
-        clone_id: The clone identifier.
-
-    Returns:
-        Document count, or 0 if no documents exist.
-    """
+    """Get the number of public documents for a clone."""
     client = _get_client()
     try:
+        if clone_id == KAFKA_CLONE_ID:
+            response = (
+                client.table("knowledge_chunks")
+                .select("chunk_key", count="exact", head=True)  # type: ignore[arg-type]
+                .execute()
+            )
+            return response.count or 0
         response = (
             client.table("documents")
             .select("id", count="exact")  # type: ignore[arg-type]

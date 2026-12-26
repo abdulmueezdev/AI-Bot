@@ -182,7 +182,7 @@ def memory(mock_retrieval_results: list[Any]) -> Iterator[MagicMock]:
     manager.store_interaction = AsyncMock()
     with (
         patch("app.orchestrator.get_memory_manager", return_value=manager),
-        patch("app.orchestrator.embed_query", return_value=[0.1]),
+        patch("app.orchestrator.embed_query", return_value=[0.1] * 512),
         patch("app.orchestrator.vector_query", return_value=mock_retrieval_results[:1]),
     ):
         yield manager

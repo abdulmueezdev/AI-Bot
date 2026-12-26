@@ -21,6 +21,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Migration 001 creates public.knowledge_chunks with public read access via RLS. Upsert on chunk_key (stable text identifying source and chunk position). Required domain is kafka_canon, classical_antiquity or era_encyclopedia. era_year must be at most 1924. Stored search_vector uses simple tokenization with optional context_header weighted A and required content weighted B (GIN). Required embedding is extensions.halfvec(512) with cosine HNSW (m=16, ef_construction=64).
 
 - Public read RPC `public.hybrid_search_kafka(query_text text, query_embedding extensions.halfvec(512), match_count integer DEFAULT 10)` runs as caller (anon or authenticated). NULL disables either search channel. Returns chunk_key, domain, context_header and content (text), era_year (integer) and score (double precision). Each channel contributes 1/(60 + one-based rank) for up to 80 candidates. Order by descending score then ascending chunk_key. Count clamps to 0–80, NULL defaults to 10.
+- `vector_store.query("alucard", ...)` calls `hybrid_search_kafka` with compact 512d finite vectors (rejects non-512d with `ValueError`), defaults `match_count` to 40 (clamped 0–80), sorts ties by descending score then ascending `chunk_key`, preserves provenance (`chunk_key`, `domain`, `era_year`, `context_header`, `source_file`, `rrf_rank`, `rrf_score`, `retrieval_mode="hybrid_rrf"`), and bypasses legacy cosine threshold filtering. `get_collection_count("alucard")` uses exact `HEAD` count on `knowledge_chunks`. Non-Kafka clones remain on legacy `documents` / `match_documents`.
 
 - Migration 002 creates public.user_memories with UUID id, user_id defaulting to auth.uid(), required content, valid_from (default now), nullable valid_to, confidence (0–1, default 1) and optional extensions.halfvec(512) embedding. Authenticated owners alone have client CRUD access. Anonymous accounts may hold 200 active rows (valid_to IS NULL). Inserts, transfers and reactivations targeting active anonymous rows require PostgreSQL read committed semantics.
 
@@ -77,7 +78,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-20 Replay fifty documents through the dry run
 - [ ] GSD-04
   - [x] TASK-21 Embed queries and episodes without awaiting a generator
-  - [ ] TASK-22 Retrieve public evidence with the new RRF RPC
+  - [x] TASK-22 Retrieve public evidence with the new RRF RPC
   - [ ] TASK-23 Rerank forty candidates into six cited passages
   - [ ] TASK-24 Detect post-June 1924 questions within 50 ms
   - [ ] TASK-25 Bind private operations to the verified JWT subject
@@ -140,6 +141,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-20 complete. GSD-03 CLI replay accepted 46 of 50 inputs across three layers. Identical rows after lost acknowledgment and 25,000-row pause. ETL pytest twice, each 25 passed, 1 warning. Backend pytest 151 passed, 10 warnings. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-21 complete. Locked embedder and config defaults to gemini-embedding-001 (512d), enforced RETRIEVAL_QUERY/RETRIEVAL_DOCUMENT and strict response checks, and fixed async generator iteration in memory_manager._store_episodic_memory. Backend pytest 164 passed, 10 warnings. Ruff, mypy and offline SDK smoke passed.
+
+- 2026-12-26 TASK-22 complete. Routed alucard retrieval through hybrid_search_kafka (512d, default 40, deterministic ties and provenance) and health counts to knowledge_chunks; legacy clones stay on match_documents. Backend pytest 168 passed, 10 warnings. Ruff, mypy and isolated PostgreSQL RPC smoke (3 passed) passed.
 
 # Archive
 

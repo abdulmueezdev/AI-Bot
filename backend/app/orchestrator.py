@@ -102,19 +102,28 @@ async def _prepare(clone_id: str, message: str, session_id: str | None) -> _Chat
     query_embedding = await embed_query(cleaned_message, clone_id=clone_id)
 
     # Step 5: Vector search
-    retrieval_results = await vector_query(clone_id, query_embedding)
+    retrieval_results = await vector_query(
+        clone_id, query_embedding, query_text=cleaned_message
+    )
 
-    # Step 6: Check similarity threshold
+    # RRF and reranker scores are rank-based, not cosine similarities.
     below_threshold = True
     if retrieval_results:
-        max_similarity = max(r.similarity for r in retrieval_results)
-        below_threshold = max_similarity < settings.similarity_threshold
-        if below_threshold:
-            log.warning(
-                "similarity_below_threshold",
-                max_similarity=max_similarity,
-                threshold=settings.similarity_threshold,
-            )
+        is_ranked = all(
+            r.metadata.get("retrieval_mode") in ("hybrid_rrf", "reranked")
+            for r in retrieval_results
+        )
+        if is_ranked:
+            below_threshold = False
+        else:
+            max_similarity = max(r.similarity for r in retrieval_results)
+            below_threshold = max_similarity < settings.similarity_threshold
+            if below_threshold:
+                log.warning(
+                    "similarity_below_threshold",
+                    max_similarity=max_similarity,
+                    threshold=settings.similarity_threshold,
+                )
 
     # Step 7: Fetch memory context
     history = await mm.get_session_context(clone_id, session_id)

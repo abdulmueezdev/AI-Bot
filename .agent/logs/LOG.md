@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:23 UTC
-**Tasks Completed:** 21
-**Current Task:** TASK-21 Complete
+**Last Updated:** 2026-12-26 18:25 UTC
+**Tasks Completed:** 22
+**Current Task:** TASK-22 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-22 complete. Routed alucard retrieval through hybrid_search_kafka (512d validation, top-40 default, clamped 0-80, deterministic tie order, provenance metadata) and alucard counts to knowledge_chunks HEAD exact count; preserved match_documents for non-Kafka clones. Backend pytest 168 passed, 10 warnings. Ruff, mypy and isolated PostgreSQL hybrid RPC smoke (3 passed) passed.
 
 - 2026-12-26 TASK-21 complete. Locked embedder and config defaults to gemini-embedding-001 (512d), validated task types and finite 512d responses, fixed async generator iteration in memory_manager._store_episodic_memory. Backend pytest 164 passed, 10 warnings. Ruff, mypy (via python -m mypy) and offline mocked-SDK smoke passed (query/doc modes, 512d, no TypeError).
 
