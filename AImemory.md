@@ -14,7 +14,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Render Free uses `rootDir: backend` and `CLONE_DATA_DIR=./clones` for `backend/clones/alucard/config.yaml`.
 - `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Input blank after sanitization returns HTTP 422. Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number). Provider validation failures return 422. Exhaustion returns HTTP 503 with `{"detail":{"code":"llm_unavailable","retryable":true}}`.
 - Both chat routes take `Content-Type: application/json`, for example `{"message":"Hello","session_id":"s"}`. Unknown clones return 404. Request validation and sanitized blank input return 422. Provider rejection returns 422 with `{"detail":"Invalid generation request."}`. Before the first delta, SSE uses the same HTTP errors as JSON, including the retryable 503 above.
-- `POST /api/chat/stream/{clone_id}` returns HTTP 200 `text/event-stream`. Each visible delta is one UTF-8 frame, for example `data: {"token":"Hello","citations":["book.md"],"memory_hits_count":1,"message_id":"0123456789abcdef0123456789abcdef"}\n\n`. Concatenate decoded tokens in order. The UUID hex ID stays fixed per reply. Citations list distinct source filenames in prompt order. The integer counts retrieved episodes and entities before prompt limits, excluding session history.
+- `POST /api/chat/stream/{clone_id}` accepts `Content-Type: application/json` (`{"message":"Hello","session_id":"s"}`, `extra="forbid"` rejects forged `user_id` with `422`) and optional `Authorization: Bearer <jwt>` (omitted = stateless, `memory_hits_count: 0`, zero private reads/writes; invalid/expired/sub-mismatched = `401`; `X-User-Id` header = `403`). Returns HTTP `200` `text/event-stream` (`Cache-Control: no-store`, `X-Accel-Buffering: no`). Each visible delta is one UTF-8 frame: `data: {"token":"Hello","citations":["book.md"],"memory_hits_count":1,"message_id":"0123456789abcdef0123456789abcdef"}\n\n`. Concatenate decoded tokens in order. The 32-char UUID hex `message_id` stays fixed per reply (also accepted by `POST /api/feedback`). `citations` lists distinct surviving prompt source filenames in rank order. `memory_hits_count` counts surviving prompt facts and episodes after budget trimming. Pre-stream errors match JSON: `401`, `403`, `404` unknown clone, `422` validation/sanitized blank/provider rejection, `503` `{"detail":{"code":"llm_unavailable","retryable":true}}`.
 - Success ends with `data: [DONE]\n\n`. After output, failure ends with `event: error\ndata: {"code":"stream_interrupted","message_id":"0123456789abcdef0123456789abcdef"}\n\n` without replay or a success marker. EOF without a terminal frame indicates interruption.
 - `GET /health` returns status and version (strings) and clones (clone ID to integer document count). A failed count can return zero.
 - `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
@@ -94,7 +94,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-26 Read active facts, decayed episodes and relationship state
   - [x] TASK-27 Extract memory immediately after a completed reply
   - [x] TASK-28 Let owners review memories and rate messages
-  - [ ] TASK-29 Combine parallel retrieval and temporal cues in both transports
+  - [x] TASK-29 Combine parallel retrieval and temporal cues in both transports
   - [ ] TASK-30 Prove private recall and temporal safety over HTTP
 - [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
 - [ ] GSD-06
@@ -164,6 +164,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-27 complete. Added non-blocking MemoryExtractor (ADD/UPDATE/INVALIDATE/NOOP, episode+reflection, (user_id,message_id) dedup, cancellation safety, 3 backoff retries 1s/2s/4s then single DLQ row). Backend pytest 249 passed, 12 warnings. Ruff, mypy and extractor smoke passed.
 
 - 2026-12-26 TASK-28 complete. Added migration 005_chat_message_records.sql (insert-only owner RLS), owner_service.py and GET /api/memories, DELETE /api/memories/{memory_id}, POST /api/feedback (forbidding client snapshots, hiding foreign IDs as 404). Backend pytest 253 passed, 28 warnings. Ruff, mypy and owner API + PostgreSQL RLS smoke (4 passed) passed.
+
+- 2026-12-26 TASK-29 complete. Gathered temporal guard, public RAG+reranker, private memory and calendar concurrently via asyncio.gather; added reverse-priority prompt trimming preserving identity, temporal cue and query with exact surviving citations and memory_hits_used. Backend pytest 259 passed, 36 warnings. Ruff, mypy and parallel pipeline smoke (6 passed) passed.
 
 # Archive
 

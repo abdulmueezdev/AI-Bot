@@ -20,12 +20,15 @@ Uses tiktoken (cl100k_base encoding) for precise token counting.
 
 from __future__ import annotations
 
-import yaml
+import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any
 
 import structlog
 import tiktoken
+import yaml
 
 from app.config import get_settings
 from app.temporal_guard import check_temporal_boundary
@@ -105,6 +108,7 @@ class PromptResult:
     context_chunks_used: int
     used_fallback: bool = False
     citations: tuple[str, ...] = ()
+    memory_hits_used: int = 0
 
 
 @dataclass
@@ -241,6 +245,27 @@ def detect_calendar_query(message: str) -> bool:
 # ── Main Build Function ───────────────────────────────────────────────
 
 
+def _render_memory_block(items: Sequence[str]) -> str:
+    if not items:
+        return ""
+    lines = ["[PAST CONVERSATION MEMORIES]", *(f"• {item}" for item in items)]
+    return "\n".join(lines) + "\n"
+
+
+def _render_knowledge_section(chunks: Sequence[tuple[str, str]]) -> str:
+    if not chunks:
+        return ""
+    return CONTEXT_TEMPLATE.format(context="\n\n".join(text for _, text in chunks))
+
+
+def _collect_citations(chunks: Sequence[tuple[str, str]]) -> tuple[str, ...]:
+    seen: list[str] = []
+    for source, _ in chunks:
+        if source and source not in seen:
+            seen.append(source)
+    return tuple(seen)
+
+
 def build_prompt(
     clone_id: str,
     query: str,
@@ -254,26 +279,22 @@ def build_prompt(
     dialectic_context: list[str] | None = None,
     inject_calendar: bool | None = None,
     temporal_cue: str | None = None,
+    active_facts: Sequence[str] | None = None,
+    relationship_state: dict[str, Any] | None = None,
 ) -> PromptResult:
-    """Assemble the full prompt with strict token budgeting."""
+    """Assemble the full prompt with reverse-priority trimming preserving identity, cue and query."""
     breakdown = TokenBreakdown()
 
-    # ── Block 1 & 2: System Identity & Few Shot ────────────────────────
     persona_config = _load_persona(clone_id)
     clone_name = _get_clone_display_name(clone_id)
-    system_prompt = PERSONA_SYSTEM_TEMPLATE.format(
+    base_system_prompt = PERSONA_SYSTEM_TEMPLATE.format(
         clone_name=clone_name,
         persona_text=persona_config.system_prompt,
     )
-    breakdown.identity = count_tokens(system_prompt)
+    breakdown.identity = count_tokens(base_system_prompt)
 
-    few_shot_block = persona_config.examples
-    if few_shot_block:
-        few_shot_block += "\n"
+    few_shot_block = persona_config.examples + "\n" if persona_config.examples else ""
     breakdown.few_shot = count_tokens(few_shot_block)
-
-    if few_shot_block:
-        system_prompt += "\n\n" + few_shot_block
 
     resolved_cue = (
         check_temporal_boundary(query).system_cue
@@ -281,28 +302,30 @@ def build_prompt(
         else (temporal_cue or None)
     )
     if resolved_cue:
-        system_prompt += "\n\n" + resolved_cue
-        breakdown.identity = count_tokens(system_prompt) - breakdown.few_shot
+        breakdown.identity = count_tokens(base_system_prompt + "\n\n" + resolved_cue)
 
-    # ── Block 8: User Query ───────────────────────────────────────────
+    def _assemble_system(examples: str) -> str:
+        parts = [base_system_prompt]
+        if examples:
+            parts.append(examples)
+        if resolved_cue:
+            parts.append(resolved_cue)
+        return "\n\n".join(parts)
+
     query_section = QUERY_TEMPLATE.format(query=query)
     if count_tokens(query_section) > QUERY_BUDGET:
         truncated_query = _truncate_to_budget(query, QUERY_BUDGET - 20)
         query_section = QUERY_TEMPLATE.format(query=truncated_query)
     breakdown.query = count_tokens(query_section)
 
-    # ── Block 3: Calendar ──────────────────────────────────────────────
     calendar_block = ""
     if inject_calendar is None:
         inject_calendar = detect_calendar_query(query)
-
     if inject_calendar and calendar_context:
         calendar_block = f"\n[SCHEDULE]\n{calendar_context}\n"
         if count_tokens(calendar_block) > CALENDAR_BUDGET:
             calendar_block = _truncate_to_budget(calendar_block, CALENDAR_BUDGET)
-    breakdown.calendar = count_tokens(calendar_block)
 
-    # ── Block 4: Entity ────────────────────────────────────────────────
     entity_block = ""
     if entity_context:
         entity_lines = ["[KNOWN ENTITIES]"]
@@ -314,164 +337,151 @@ def build_prompt(
         entity_block = "\n".join(entity_lines) + "\n"
         if count_tokens(entity_block) > ENTITY_BUDGET:
             entity_block = _truncate_to_budget(entity_block, ENTITY_BUDGET)
-    breakdown.entity = count_tokens(entity_block)
 
-    # ── Block 5: Memory ────────────────────────────────────────────────
-    memory_block = ""
-    if episodic_summaries:
-        memory_lines = ["[PAST CONVERSATION MEMORIES]"]
-        for summary in episodic_summaries[:2]:
-            memory_lines.append(f"• {summary}")
-        memory_block = "\n".join(memory_lines) + "\n"
-        if count_tokens(memory_block) > MEMORY_BUDGET:
-            memory_block = _truncate_to_budget(memory_block, MEMORY_BUDGET)
-    breakdown.memory = count_tokens(memory_block)
+    relationship_block = ""
+    if relationship_state:
+        relationship_block = (
+            "[RELATIONSHIP STATE]\n"
+            + json.dumps(relationship_state, ensure_ascii=False, sort_keys=True)
+            + "\n"
+        )
+        if count_tokens(relationship_block) > ENTITY_BUDGET:
+            relationship_block = _truncate_to_budget(relationship_block, ENTITY_BUDGET)
 
-    # ── Block X: Dialectic ─────────────────────────────────────────────
+    ordered_memories: list[str] = [
+        *[fact.strip() for fact in (active_facts or ()) if isinstance(fact, str) and fact.strip()],
+        *[ep.strip() for ep in (episodic_summaries or ()) if isinstance(ep, str) and ep.strip()],
+    ]
+    included_memories: list[str] = []
+    for item in ordered_memories:
+        candidate = [*included_memories, item]
+        if count_tokens(_render_memory_block(candidate)) <= MEMORY_BUDGET:
+            included_memories = candidate
+        else:
+            break
+
     dialectic_block = ""
     if dialectic_context:
-        dialectic_lines = ["[DIALECTIC]"]
-        for ctx in dialectic_context:
-            dialectic_lines.append(f"• {ctx}")
+        dialectic_lines = ["[DIALECTIC]", *(f"• {ctx}" for ctx in dialectic_context)]
         dialectic_block = "\n".join(dialectic_lines) + "\n"
         if count_tokens(dialectic_block) > DIALECTIC_BUDGET:
             dialectic_block = _truncate_to_budget(dialectic_block, DIALECTIC_BUDGET)
-    breakdown.dialectic = count_tokens(dialectic_block)
 
-    # ── Block 6: Knowledge ─────────────────────────────────────────────
-    sources: list[str] = []
-    if below_threshold or not retrieval_results:
-        knowledge_section = ""
-        context_chunks_used = 0
-        used_fallback = True
-    else:
-        context_parts: list[str] = []
+    included_chunks: list[tuple[str, str]] = []
+    if not below_threshold and retrieval_results:
         context_tokens_used = 0
-        context_chunks_used = 0
-
         for result in retrieval_results:
             if (
                 result.metadata.get("retrieval_mode") not in ("hybrid_rrf", "reranked")
                 and result.similarity < get_settings().similarity_threshold
             ):
                 continue
-
-            chunk_text = f"[Source: {result.metadata.get('source_file', 'unknown')}]\n{result.text}"
+            source = result.metadata.get("source_file")
+            label = source if isinstance(source, str) and source else ""
+            chunk_text = f"[Source: {label or 'unknown'}]\n{result.text}"
             chunk_tokens = count_tokens(chunk_text)
-
             if context_tokens_used + chunk_tokens > KNOWLEDGE_BUDGET:
                 logger.info(
                     "knowledge_budget_reached",
                     clone_id=clone_id,
-                    chunks_used=context_chunks_used,
+                    chunks_used=len(included_chunks),
                     chunks_available=len(retrieval_results),
                     tokens_used=context_tokens_used,
                     budget=KNOWLEDGE_BUDGET,
                 )
                 continue
-
-            context_parts.append(chunk_text)
-            source = result.metadata.get("source_file")
-            if isinstance(source, str) and source and source not in sources:
-                sources.append(source)
+            included_chunks.append((label, chunk_text))
             context_tokens_used += chunk_tokens
-            context_chunks_used += 1
 
-        if context_parts:
-            knowledge_section = CONTEXT_TEMPLATE.format(
-                context="\n\n".join(context_parts)
-            )
-        else:
-            knowledge_section = ""
-            context_chunks_used = 0
-
-        used_fallback = context_chunks_used == 0
-
-    breakdown.knowledge = count_tokens(knowledge_section)
-
-    # ── Block 7: History ───────────────────────────────────────────────
-    history_block = ""
+    history_messages: list[str] = []
     if history:
-        history_lines = ["[CONVERSATION HISTORY]"]
-        # Build from newest to oldest, then reverse
-        history_messages = list(history)  # copy
+        history_messages = [
+            f"{msg.get('role', 'user').capitalize()}: {msg.get('content', '')}"
+            for msg in history
+        ]
+        while (
+            history_messages
+            and count_tokens("\n".join(["[CONVERSATION HISTORY]", *history_messages]) + "\n")
+            > HISTORY_BUDGET
+        ):
+            history_messages.pop(0)
 
-        # Build full history first
-        for msg in history_messages:
-            role = msg.get("role", "user").capitalize()
-            content = msg.get("content", "")
-            history_lines.append(f"{role}: {content}")
+    def _render_history(lines: Sequence[str]) -> str:
+        if not lines:
+            return ""
+        return "\n".join(["[CONVERSATION HISTORY]", *lines]) + "\n"
 
-        full_history = "\n".join(history_lines) + "\n"
-
-        if count_tokens(full_history) > HISTORY_BUDGET:
-            # Truncate oldest turns first
-            while (
-                count_tokens("\n".join(history_lines) + "\n") > HISTORY_BUDGET
-                and len(history_lines) > 2  # Keep header + at least 1 message
-            ):
-                history_lines.pop(1)  # Remove oldest (index 1, after header)
-
-            history_block = "\n".join(history_lines) + "\n"
-        else:
-            history_block = full_history
-
-    breakdown.history = count_tokens(history_block)
-
-    # ── Assemble user prompt ───────────────────────────────────────────
-    user_prompt_parts: list[str] = []
-    if calendar_block:
-        user_prompt_parts.append(calendar_block)
-    if entity_block:
-        user_prompt_parts.append(entity_block)
-    if memory_block:
-        user_prompt_parts.append(memory_block)
-    if dialectic_block:
-        user_prompt_parts.append(dialectic_block)
-    if knowledge_section:
-        user_prompt_parts.append(knowledge_section)
-    if history_block:
-        user_prompt_parts.append(history_block)
-    user_prompt_parts.append(query_section)
-
-    user_prompt = "\n".join(user_prompt_parts)
-
-    # ── Final budget enforcement ───────────────────────────────────────
-    total = count_tokens(system_prompt) + count_tokens(user_prompt)
-
-    if total > TOTAL_BUDGET:
-        # Last resort: reduce KNOWLEDGE BLOCK
-        overshoot = total - TOTAL_BUDGET
-        current_knowledge_tokens = count_tokens(knowledge_section)
-        reduced_budget = max(100, current_knowledge_tokens - overshoot)
-        knowledge_section = _truncate_to_budget(knowledge_section, reduced_budget)
-        breakdown.knowledge = count_tokens(knowledge_section)
-
-        # Rebuild user prompt
-        user_prompt_parts_rebuild: list[str] = []
+    def _assemble_user() -> str:
+        parts: list[str] = []
         if calendar_block:
-            user_prompt_parts_rebuild.append(calendar_block)
+            parts.append(calendar_block)
         if entity_block:
-            user_prompt_parts_rebuild.append(entity_block)
-        if memory_block:
-            user_prompt_parts_rebuild.append(memory_block)
+            parts.append(entity_block)
+        if relationship_block:
+            parts.append(relationship_block)
+        mem = _render_memory_block(included_memories)
+        if mem:
+            parts.append(mem)
         if dialectic_block:
-            user_prompt_parts_rebuild.append(dialectic_block)
-        user_prompt_parts_rebuild.append(knowledge_section)
-        if history_block:
-            user_prompt_parts_rebuild.append(history_block)
-        user_prompt_parts_rebuild.append(query_section)
-        user_prompt = "\n".join(user_prompt_parts_rebuild)
+            parts.append(dialectic_block)
+        kn = _render_knowledge_section(included_chunks)
+        if kn:
+            parts.append(kn)
+        hi = _render_history(history_messages)
+        if hi:
+            parts.append(hi)
+        parts.append(query_section)
+        return "\n".join(parts)
 
+    def _total(examples: str) -> int:
+        return count_tokens(_assemble_system(examples)) + count_tokens(_assemble_user())
+
+    # Drop lowest-priority context first while protecting identity, cue and query.
+    active_examples = few_shot_block
+    while _total(active_examples) > TOTAL_BUDGET and dialectic_block:
+        dialectic_block = ""
+    while _total(active_examples) > TOTAL_BUDGET and history_messages:
+        history_messages.pop(0)
+    while _total(active_examples) > TOTAL_BUDGET and calendar_block:
+        calendar_block = ""
+    while _total(active_examples) > TOTAL_BUDGET and relationship_block:
+        relationship_block = ""
+    while _total(active_examples) > TOTAL_BUDGET and entity_block:
+        entity_block = ""
+    while _total(active_examples) > TOTAL_BUDGET and included_chunks:
+        included_chunks.pop()
+    while _total(active_examples) > TOTAL_BUDGET and included_memories:
+        included_memories.pop()
+    while _total(active_examples) > TOTAL_BUDGET and active_examples:
+        active_examples = ""
+
+    system_prompt = _assemble_system(active_examples)
+    user_prompt = _assemble_user()
+    knowledge_section = _render_knowledge_section(included_chunks)
+    memory_block = _render_memory_block(included_memories)
+    history_block = _render_history(history_messages)
     total = count_tokens(system_prompt) + count_tokens(user_prompt)
+
+    breakdown.few_shot = count_tokens(active_examples)
+    breakdown.calendar = count_tokens(calendar_block)
+    breakdown.entity = count_tokens(entity_block)
+    breakdown.memory = count_tokens(memory_block)
+    breakdown.dialectic = count_tokens(dialectic_block)
+    breakdown.knowledge = count_tokens(knowledge_section)
+    breakdown.history = count_tokens(history_block)
     breakdown.total = total
 
-    # ── Log token breakdown ────────────────────────────────────────────
+    context_chunks_used = len(included_chunks)
+    used_fallback = context_chunks_used == 0
+    memory_hits_used = len(included_memories)
+    citations = _collect_citations(included_chunks)
+
     logger.info(
         "prompt_assembled",
         clone_id=clone_id,
         token_breakdown=breakdown.to_dict(),
         context_chunks_used=context_chunks_used,
+        memory_hits_used=memory_hits_used,
         used_fallback=used_fallback,
         calendar_injected=bool(calendar_block),
         entities_injected=bool(entity_block),
@@ -485,6 +495,7 @@ def build_prompt(
         user_prompt=user_prompt,
         total_tokens=total,
         context_chunks_used=context_chunks_used,
-        citations=tuple(name for name in sources if f"[Source: {name}]" in knowledge_section),
+        citations=citations,
         used_fallback=used_fallback,
+        memory_hits_used=memory_hits_used,
     )

@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:45 UTC
-**Tasks Completed:** 28
-**Current Task:** TASK-28 Complete
+**Last Updated:** 2026-12-26 18:47 UTC
+**Tasks Completed:** 29
+**Current Task:** TASK-29 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-29 complete. Refactored orchestrator._prepare to run temporal guard, public RAG+reranker, private memory load_private_context and calendar concurrently via asyncio.gather; added reverse-priority prompt trimming in prompt_builder.py protecting identity, temporal cue and query with exact surviving citations and memory_hits_used; finalized SSE contract in AImemory.md Section 2. Backend pytest 259 passed, 36 warnings. Ruff, mypy and parallel pipeline smoke (6 passed) passed.
 
 - 2026-12-26 TASK-28 complete. Added migration 005_chat_message_records.sql (insert-only owner RLS), owner_service.py, routers/memories.py (GET /api/memories, DELETE /api/memories/{memory_id}, POST /api/feedback with extra=forbid and server snapshots) and exact GSD-05 contracts in AImemory.md Section 2. Backend pytest 253 passed, 28 warnings. Ruff, mypy and owner API + PostgreSQL RLS smoke (4 passed) passed.
 

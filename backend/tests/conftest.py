@@ -173,6 +173,8 @@ def tmp_persona_file(tmp_path: Path) -> Path:
 @pytest.fixture
 def memory(mock_retrieval_results: list[Any]) -> Iterator[MagicMock]:
     """Supply deterministic retrieval and keep writes in the fixture."""
+    from app.memory_manager import PrivateMemoryContext, ScoredEpisode
+
     manager = MagicMock()
     manager._check_session_timeout.return_value = False
     manager.get_session_context = AsyncMock(return_value=[])
@@ -180,6 +182,21 @@ def memory(mock_retrieval_results: list[Any]) -> Iterator[MagicMock]:
     manager.get_active_memories = AsyncMock(return_value=[])
     manager.get_episodic_context = AsyncMock(return_value=["episode"])
     manager.get_dialectic_context = AsyncMock(return_value=[])
+    manager.load_private_context = AsyncMock(
+        return_value=PrivateMemoryContext(
+            episodes=(
+                ScoredEpisode(
+                    id="ep1",
+                    content="episode",
+                    importance=5,
+                    score=0.5,
+                    recency_term=0.2,
+                    importance_term=0.15,
+                    similarity_term=0.15,
+                ),
+            )
+        )
+    )
     manager.store_interaction = AsyncMock()
     with (
         patch("app.orchestrator.get_memory_manager", return_value=manager),

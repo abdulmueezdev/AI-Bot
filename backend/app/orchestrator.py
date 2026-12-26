@@ -7,6 +7,7 @@ Pipeline: validate_clone → check_session_timeout → sanitize → embed_query
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from collections.abc import AsyncGenerator
@@ -21,12 +22,13 @@ from app.calendar_sync import get_calendar_sync
 from app.config import get_settings
 from app.embedder import embed_query
 from app.llm_client import LLMResponse, generate, generate_stream
-from app.memory_manager import MemoryManager, get_memory_manager
+from app.memory_manager import MemoryManager, PrivateMemoryContext, get_memory_manager
 from app.owner_service import record_completed_message
 from app.prompt_builder import PromptResult, build_prompt, detect_calendar_query
 from app.reranker import rerank_passages
 from app.safety import sanitize_input, validate_clone_id
-from app.vector_store import query as vector_query
+from app.temporal_guard import TemporalCheckResult, check_temporal_boundary
+from app.vector_store import RetrievalResult, query as vector_query
 
 logger = structlog.get_logger(__name__)
 
@@ -89,6 +91,44 @@ class _Chat:
         )
 
 
+async def _run_temporal_guard(message: str) -> TemporalCheckResult:
+    return check_temporal_boundary(message)
+
+
+async def _fetch_public_rag(
+    clone_id: str, query_embedding: list[float], cleaned_message: str
+) -> list[RetrievalResult]:
+    results = await vector_query(
+        clone_id, query_embedding, query_text=cleaned_message
+    )
+    if clone_id == "alucard" and results:
+        return await rerank_passages(cleaned_message, results)
+    return results
+
+
+async def _fetch_private_memory(
+    mm: MemoryManager | None,
+    clone_id: str,
+    cleaned_message: str,
+    query_embedding: list[float],
+    auth: AuthenticatedUser | None,
+) -> PrivateMemoryContext:
+    if auth is None or mm is None:
+        return PrivateMemoryContext()
+    return await mm.load_private_context(
+        clone_id,
+        cleaned_message,
+        auth=auth,
+        query_embedding=query_embedding,
+    )
+
+
+async def _fetch_calendar(clone_id: str, inject_calendar: bool) -> str | None:
+    if not inject_calendar:
+        return None
+    return await get_calendar_sync().get_schedule_context(clone_id)
+
+
 async def _prepare(
     clone_id: str,
     message: str,
@@ -96,7 +136,7 @@ async def _prepare(
     *,
     auth: AuthenticatedUser | None = None,
 ) -> _Chat:
-    """Validate the request and assemble context for either transport."""
+    """Validate the request and gather guard, RAG, memory and calendar concurrently."""
     settings = get_settings()
 
     if not session_id:
@@ -113,12 +153,15 @@ async def _prepare(
     log.info("chat_pipeline_start", message_length=len(cleaned_message))
 
     query_embedding = await embed_query(cleaned_message, clone_id=clone_id)
+    inject_calendar = detect_calendar_query(cleaned_message)
+    mm = get_memory_manager() if auth is not None else None
 
-    retrieval_results = await vector_query(
-        clone_id, query_embedding, query_text=cleaned_message
+    temporal_check, retrieval_results, private_ctx, calendar_context = await asyncio.gather(
+        _run_temporal_guard(cleaned_message),
+        _fetch_public_rag(clone_id, query_embedding, cleaned_message),
+        _fetch_private_memory(mm, clone_id, cleaned_message, query_embedding, auth),
+        _fetch_calendar(clone_id, inject_calendar),
     )
-    if clone_id == "alucard" and retrieval_results:
-        retrieval_results = await rerank_passages(cleaned_message, retrieval_results)
 
     # RRF and reranker scores are rank-based, not cosine similarities.
     below_threshold = True
@@ -139,46 +182,20 @@ async def _prepare(
                     threshold=settings.similarity_threshold,
                 )
 
-    mm: MemoryManager | None = None
-    history: list[dict[str, str]] = []
-    episodic_summaries: list[str] = []
-    active_memories: list[dict[str, object]] = []
-    entity_context: list[dict[str, str]] = []
-    dialectic_context: list[str] = []
-    if auth is not None:
-        mm = get_memory_manager()
-        episodic_summaries = await mm.get_episodic_context(
-            clone_id, cleaned_message, auth=auth
-        )
-        active_memories = await mm.get_active_memories(auth=auth)
-
-    prompt_memories = [
-        *[
-            str(row["content"])
-            for row in active_memories
-            if isinstance(row.get("content"), str)
-        ],
-        *episodic_summaries,
-    ]
-    memory_hits_count = len(episodic_summaries) + len(active_memories)
-
-    calendar_context: str | None = None
-    inject_calendar = detect_calendar_query(cleaned_message)
-    if inject_calendar:
-        cs = get_calendar_sync()
-        calendar_context = await cs.get_schedule_context(clone_id)
-
     prompt = build_prompt(
         clone_id,
         cleaned_message,
         retrieval_results,
         below_threshold=below_threshold,
-        history=history,
+        history=[],
         calendar_context=calendar_context,
-        episodic_summaries=prompt_memories,
-        entity_context=entity_context,
-        dialectic_context=dialectic_context,
+        active_facts=[fact.content for fact in private_ctx.facts],
+        episodic_summaries=[ep.content for ep in private_ctx.episodes],
+        relationship_state=private_ctx.relationship_state,
+        entity_context=[],
+        dialectic_context=[],
         inject_calendar=inject_calendar,
+        temporal_cue=temporal_check.system_cue or "",
     )
 
     return _Chat(
@@ -188,7 +205,7 @@ async def _prepare(
         prompt,
         mm,
         auth,
-        memory_hits_count,
+        prompt.memory_hits_used,
     )
 
 
