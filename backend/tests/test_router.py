@@ -145,21 +145,19 @@ class TestCalendarStatusEndpoint:
 class TestSessionEndpoint:
     """Tests for POST /session/end/{clone_id}/{session_id}."""
 
-    def test_invalid_clone_returns_404(self, client: TestClient) -> None:
-        """Invalid clone ID should return HTTP 404."""
-        response = client.post("/session/end/nonexistent/sess1")
-        assert response.status_code == 404
-
-    @patch("app.routers.session.get_memory_manager")
-    def test_valid_end_session_returns_200(self, mock_get_mm: AsyncMock, client: TestClient) -> None:
-        """Valid end session request should return HTTP 200."""
-        mock_mm = AsyncMock()
-        mock_mm.flush_session.return_value = "Session summary."
-        mock_get_mm.return_value = mock_mm
-        
+    def test_missing_bearer_returns_401(self, client: TestClient) -> None:
         response = client.post("/session/end/alucard/test_session")
-        assert response.status_code == 200
-        data = response.json()
-        assert data["clone_id"] == "alucard"
-        assert data["session_id"] == "test_session"
-        assert data["status"] in ("flushed", "empty")
+        assert response.status_code == 401
+
+    def test_authenticated_end_session_returns_403(self, client: TestClient) -> None:
+        from app.auth import AuthenticatedUser
+
+        user = AuthenticatedUser(
+            user_id="11111111-1111-1111-1111-111111111111", access_token="tok"
+        )
+        with patch("app.auth.verify_bearer_token", new_callable=AsyncMock, return_value=user):
+            response = client.post(
+                "/session/end/alucard/test_session",
+                headers={"Authorization": "Bearer tok"},
+            )
+        assert response.status_code == 403

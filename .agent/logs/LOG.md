@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:30 UTC
-**Tasks Completed:** 24
-**Current Task:** TASK-24 Complete
+**Last Updated:** 2026-12-26 18:34 UTC
+**Tasks Completed:** 25
+**Current Task:** TASK-25 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-25 complete. Added backend/app/auth.py (stateless Supabase /auth/v1/user JWT verification, request-scoped anon-key RLS clients, forged identity rejection), disabled process-global buffers, legacy shared recall and POST /session/end (401/403), kept missing-bearer chat stateless. Backend pytest 241 passed, 4 warnings. Ruff, mypy, isolated PostgreSQL RLS check and Uvicorn HTTP smoke (health=200, session_end=401, bad_bearer=401, x_user_id=403, body_user_id=422) passed.
 
 - 2026-12-26 TASK-24 complete. Added backend/app/temporal_guard.py (pure-Python post-June 1924 regex, month checks, curated entity set, zero I/O/classifiers) and wired [TEMPORAL_BOUNDARY: ...] system cue injection into prompt_builder.py on positive matches only. Backend pytest 227 passed, 10 warnings. Ruff, mypy and warmed latency smoke (max 0.929 ms < 50 ms) passed.
 

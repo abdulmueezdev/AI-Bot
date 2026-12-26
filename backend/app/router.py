@@ -15,10 +15,11 @@ from contextlib import aclosing, contextmanager
 from dataclasses import asdict
 
 import structlog
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from app.auth import AuthenticatedUser, get_optional_auth
 from app.config import get_settings
 from app.ingest import ingest_clone_data
 from app.llm_client import LLMRequestError, LLMUnavailableError
@@ -36,6 +37,8 @@ router = APIRouter()
 
 class ChatRequest(BaseModel):
     """Request body for the chat endpoint."""
+
+    model_config = ConfigDict(extra="forbid")
 
     message: str = Field(
         ...,
@@ -98,7 +101,11 @@ class HealthResponse(BaseModel):
     summary="Chat with a digital clone",
     description="Send a message to a specific clone and receive a response in character.",
 )
-async def chat_endpoint(clone_id: str, request: ChatRequest) -> ChatResponse:
+async def chat_endpoint(
+    clone_id: str,
+    request: ChatRequest,
+    auth: AuthenticatedUser | None = Depends(get_optional_auth),
+) -> ChatResponse:
     """Main chat endpoint — full RAG pipeline."""
     session_id = request.session_id or uuid.uuid4().hex[:12]
 
@@ -110,6 +117,7 @@ async def chat_endpoint(clone_id: str, request: ChatRequest) -> ChatResponse:
             clone_id=clone_id,
             message=request.message,
             session_id=session_id,
+            auth=auth,
         )
 
         return ChatResponse(
@@ -163,9 +171,13 @@ async def _events(
 
 
 @router.post("/api/chat/stream/{clone_id}", response_class=StreamingResponse)
-async def stream_endpoint(clone_id: str, request: ChatRequest) -> StreamingResponse:
+async def stream_endpoint(
+    clone_id: str,
+    request: ChatRequest,
+    auth: AuthenticatedUser | None = Depends(get_optional_auth),
+) -> StreamingResponse:
     """Wait for the first visible delta before committing HTTP 200."""
-    stream = stream_chat(clone_id, request.message, request.session_id)
+    stream = stream_chat(clone_id, request.message, request.session_id, auth=auth)
     with _chat_errors():
         first = await anext(stream)
     return StreamingResponse(

@@ -177,6 +177,7 @@ def memory(mock_retrieval_results: list[Any]) -> Iterator[MagicMock]:
     manager._check_session_timeout.return_value = False
     manager.get_session_context = AsyncMock(return_value=[])
     manager.get_entity_context = AsyncMock(return_value=[])
+    manager.get_active_memories = AsyncMock(return_value=[])
     manager.get_episodic_context = AsyncMock(return_value=["episode"])
     manager.get_dialectic_context = AsyncMock(return_value=[])
     manager.store_interaction = AsyncMock()

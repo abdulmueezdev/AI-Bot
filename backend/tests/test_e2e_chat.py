@@ -1,13 +1,14 @@
 """Exercise both HTTP transports with offline storage and provider responses."""
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import AuthenticatedUser
 from app.main import app
 from tests.test_llm_router import _router_settings
 from tests.test_llm_stream import DONE, event
@@ -59,12 +60,18 @@ def test_provider_failover(
         return httpx.Response(200, json={"choices": [{"message": {"content": prose}}]})
 
     provider = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    auth_user = AuthenticatedUser(
+        user_id="11111111-1111-1111-1111-111111111111", access_token="tok"
+    )
     with (
+        patch("app.auth.verify_bearer_token", new_callable=AsyncMock, return_value=auth_user),
         patch("app.llm_client.get_settings", return_value=settings),
         patch("app.llm_client.httpx.AsyncClient", return_value=provider),
     ):
         response = TestClient(app).post(
-            f"{route}/alucard", json={"message": "Hello", "session_id": "s"}
+            f"{route}/alucard",
+            headers={"Authorization": "Bearer tok"},
+            json={"message": "Hello", "session_id": "s"},
         )
     assert models == ["fixture-primary", "fixture-secondary"]
     assert response.status_code == status

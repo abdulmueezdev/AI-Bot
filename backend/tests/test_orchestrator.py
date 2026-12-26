@@ -108,10 +108,27 @@ class TestHandleChat:
             latency_ms=100.0,
         )
 
-        with patch("app.memory_manager.MemoryManager.store_interaction") as store:
-            result = await handle_chat("alucard", message, None)
+        from app.auth import AuthenticatedUser
+
+        auth_user = AuthenticatedUser(
+            user_id="11111111-1111-1111-1111-111111111111", access_token="tok"
+        )
+        with (
+            patch("app.memory_manager.MemoryManager.get_episodic_context", new_callable=AsyncMock, return_value=[]),
+            patch("app.memory_manager.MemoryManager.get_active_memories", new_callable=AsyncMock, return_value=[]),
+            patch("app.memory_manager.MemoryManager.store_interaction", new_callable=AsyncMock) as store,
+        ):
+            result = await handle_chat("alucard", message, None, auth=auth_user)
             assert store.await_args is not None
             assert store.await_args.kwargs["assistant_response"] == prose
+            assert store.await_args.kwargs["auth"] == auth_user
+
+        with (
+            patch("app.orchestrator.get_memory_manager") as get_mm,
+        ):
+            anon_result = await handle_chat("alucard", message, None)
+            get_mm.assert_not_called()
+            assert anon_result.response == prose
 
         assert result.response == prose
         assert result.context_chunks_used == 0

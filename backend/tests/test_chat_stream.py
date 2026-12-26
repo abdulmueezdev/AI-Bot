@@ -1,16 +1,18 @@
 """Exercise SSE through the application with a controlled provider."""
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import AuthenticatedUser
 from app.main import app
 from tests.test_llm_stream import DONE, Wire, event
 
 URL = "/api/chat/stream/alucard"
+USER_ID = "11111111-1111-1111-1111-111111111111"
 
 
 @pytest.mark.parametrize("status", [200, 422, 503, 502])
@@ -18,6 +20,7 @@ def test_chat_stream(memory: MagicMock, status: int) -> None:
     """Distinguish HTTP errors, interrupted streams and complete turns."""
     interrupted = status == 502
     wire = Wire(event("A\n\ndata: B") + (b"" if interrupted else event("Č") + DONE))
+    auth_user = AuthenticatedUser(user_id=USER_ID, access_token="tok")
 
     def respond(request: httpx.Request) -> httpx.Response:
         if status in (422, 503):
@@ -25,8 +28,15 @@ def test_chat_stream(memory: MagicMock, status: int) -> None:
         return httpx.Response(200, stream=wire)
 
     provider = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-    with patch("app.llm_client.httpx.AsyncClient", return_value=provider):
-        response = TestClient(app).post(URL, json={"message": "Hello", "session_id": "s"})
+    with (
+        patch("app.auth.verify_bearer_token", new_callable=AsyncMock, return_value=auth_user),
+        patch("app.llm_client.httpx.AsyncClient", return_value=provider),
+    ):
+        response = TestClient(app).post(
+            URL,
+            headers={"Authorization": "Bearer tok"},
+            json={"message": "Hello", "session_id": "s"},
+        )
     if status in (422, 503):
         assert response.status_code == status
         if status == 503:
@@ -58,8 +68,11 @@ def test_chat_stream(memory: MagicMock, status: int) -> None:
         assert json.loads(frames[1].removeprefix("data: ")) == {**first, "token": "Č"}
         assert frames[2:] == ["data: [DONE]"]
         memory.store_interaction.assert_awaited_once_with(
-            clone_id="alucard", session_id="s", user_message="Hello",
+            clone_id="alucard",
+            session_id="s",
+            user_message="Hello",
             assistant_response="A\n\ndata: BČ",
+            auth=auth_user,
         )
 
 

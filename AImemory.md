@@ -24,6 +24,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - `vector_store.query("alucard", ...)` calls `hybrid_search_kafka` with compact 512d finite vectors (rejects non-512d with `ValueError`), defaults `match_count` to 40 (clamped 0–80), sorts ties by descending score then ascending `chunk_key`, preserves provenance (`chunk_key`, `domain`, `era_year`, `context_header`, `source_file`, `rrf_rank`, `rrf_score`, `retrieval_mode="hybrid_rrf"`), and bypasses legacy cosine threshold filtering. `get_collection_count("alucard")` uses exact `HEAD` count on `knowledge_chunks`. Non-Kafka clones remain on legacy `documents` / `match_documents`.
 - Stage-2 reranking (`backend/app/reranker.py`) sends up to 40 public passage candidates (excluding `user_id`/`private` metadata) to Workers AI `@cf/baai/bge-reranker-base` with a bounded timeout (`reranker_timeout_seconds`, default 5.0s), returning top 6 cited passages mapped by candidate index. Absent credentials make zero remote calls; HTTP errors, timeouts, duplicate or malformed indices fall back to RRF order.
 - Pure-Python temporal guard (`backend/app/temporal_guard.py`) detects years `1925`–`2199`, July–December 1924 date forms, and curated post-1924 entities with `<50 ms` latency (no I/O or classifiers). `build_prompt()` appends `[TEMPORAL_BOUNDARY: ...]` to `system_prompt` only on positive matches.
+- Request-scoped JWT auth (`backend/app/auth.py`) validates caller bearer tokens via Supabase `/auth/v1/user` (rejecting malformed, expired, invalid, or `sub`-mismatched tokens with 401; `X-User-Id` with 403; extra JSON fields such as `user_id` on `ChatRequest` with 422). Private reads (`user_memories`, `user_episodes`) use fresh public-key RLS clients with the caller bearer (never service role or shared auth mutation). Missing bearer chat stays stateless with zero private reads/writes (`memory_hits_count: 0`). Process-global session buffers, legacy shared recall (`episodic_memory`/`entity_memory`), and `POST /session/end/{clone_id}/{session_id}` (401 unauthenticated, 403 authenticated) are disabled.
 
 - Migration 002 creates public.user_memories with UUID id, user_id defaulting to auth.uid(), required content, valid_from (default now), nullable valid_to, confidence (0–1, default 1) and optional extensions.halfvec(512) embedding. Authenticated owners alone have client CRUD access. Anonymous accounts may hold 200 active rows (valid_to IS NULL). Inserts, transfers and reactivations targeting active anonymous rows require PostgreSQL read committed semantics.
 
@@ -83,7 +84,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-22 Retrieve public evidence with the new RRF RPC
   - [x] TASK-23 Rerank forty candidates into six cited passages
   - [x] TASK-24 Detect post-June 1924 questions within 50 ms
-  - [ ] TASK-25 Bind private operations to the verified JWT subject
+  - [x] TASK-25 Bind private operations to the verified JWT subject
   - [ ] TASK-26 Read active facts, decayed episodes and relationship state
   - [ ] TASK-27 Extract memory immediately after a completed reply
   - [ ] TASK-28 Let owners review memories and rate messages
@@ -149,6 +150,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-23 complete. Added Workers AI @cf/baai/bge-reranker-base stage-2 reranker (top-40 public candidates to top-6 cited passages, bounded timeout, zero remote calls without creds, RRF fallback on errors/malformed/duplicate indices). Backend pytest 184 passed, 10 warnings. Ruff, mypy and offline MockTransport smoke passed.
 
 - 2026-12-26 TASK-24 complete. Added pure-Python temporal_guard.py (1925-2199, July-Dec 1924, curated entities) and prompt_builder cue injection on positive matches only. Backend pytest 227 passed, 10 warnings. Ruff, mypy and warmed latency smoke (max 0.929 ms < 50 ms) passed.
+
+- 2026-12-26 TASK-25 complete. Added request-scoped Supabase JWT verification (auth.py), disabled process-global buffers, shared recall and POST /session/end (401/403), rejected forged identities (401/403/422), preserved stateless missing-bearer chat. Backend pytest 241 passed, 4 warnings. Ruff, mypy, isolated PostgreSQL RLS check and Uvicorn HTTP smoke passed.
 
 # Archive
 
