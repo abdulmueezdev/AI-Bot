@@ -30,6 +30,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - GitHub Actions uses SUPABASE_URL and SUPABASE_ANON_KEY secrets at `0 12 */4 * *` UTC for HEAD /rest/v1/knowledge_chunks?select=chunk_key&limit=1 with Prefer count=exact. Only 2xx succeeds.
 
+- Migration 003 creates the RLS etl_checkpoint singleton. Only service_role receives read and column update grants. Revision checks protect shared request reservations and confirmed offsets keyed by ordered chunk digest. Replay requires an idempotent sink.
+
 ## 3. Model/Corpus Registry
 
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-2` (768 dimensions). Provider availability unverified.
@@ -40,6 +42,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Layer C uses one reviewed section per Source with exact topics from scripts/etl/topics.json. britannica11/eb1911 and Britannica 12th supplement require publication years 1911 and 1922 respectively. Only synthetic sections verified.
 
 - ETL keys hash the source ID, section and zero-based ordinal. Headers use the reviewed edition and default to Full text for unsectioned works. Capacity reservations require supplied row and index bytes, including projected growth.
+
+- Offline documents use gemini-embedding-001, RETRIEVAL_DOCUMENT, 512 dimensions, up to 25 per request at least 25 seconds apart. Reserve 30K estimated tokens per rolling minute and 1,000 attempts per rolling day.
 
 ## 4. Colab CU Ledger
 
@@ -68,7 +72,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-15 Select verified Kafka and classical sources
   - [x] TASK-16 Restrict encyclopedia ingestion by topic and era
   - [x] TASK-17 Produce deterministic chunks within both capacity limits
-  - [ ] TASK-18 Resume rate-limited Gemini document embedding
+  - [x] TASK-18 Resume rate-limited Gemini document embedding
   - [ ] TASK-19 Commit and resume CPU ingestion without duplicates
   - [ ] TASK-20 Replay fifty documents through the dry run
 - [ ] GSD-04
@@ -128,6 +132,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-16 complete. Dry run accepted 12 Britannica sections across both editions and one Kafka fixture. Excluded, missing and unknown metadata cases rejected. Backend pytest 150 passed, 10 warnings. ETL pytest 8 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-17 complete. Verified chunk headers, overlap, tails and resumed row and byte limits. ETL pytest 19 passed. Backend pytest 150 passed, 10 warnings. Ruff, mypy, py_compile, 13-chunk fixture CLI and isolated Uvicorn health smoke passed.
+
+- 2026-12-26 TASK-18 complete. Verified Gemini SDK with mock transport, quota pauses, confirmed resume and disposable SQL replay and grants. Backend pytest 151 passed, 10 warnings. ETL pytest 23 passed, 1 warning. Ruff, mypy, py_compile, fixture CLI and isolated Uvicorn health smoke passed.
 
 # Archive
 
