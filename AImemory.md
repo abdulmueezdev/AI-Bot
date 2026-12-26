@@ -136,13 +136,13 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-38 Score retrieval against locked relevance judgments
   - [x] TASK-39 Produce matching CTO scorecards
   - [x] TASK-40 Prove reproducible evaluation and invalid-input rejection
-- [ ] GSD-08
+- [x] GSD-08
   - [x] TASK-41 Scrub feedback before it can leave the export job
   - [x] TASK-42 Enforce clean vote minimums and human replay
   - [x] TASK-43 Publish eligible sanitized batches privately and prepare the issue
   - [x] TASK-44 Train a KTO candidate offline with guaranteed shutdown
   - [x] TASK-45 Schedule the weekly pipeline with minimal permissions
-  - [ ] TASK-46 Verify the weekly privacy gate and full two-loop walkthrough
+  - [x] TASK-46 Verify the weekly privacy gate and full two-loop walkthrough
 
 ## 6. Append-Only Execution Log
 
@@ -225,6 +225,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-44 complete. Training pytest 85 passed. CPU API smoke passed with Presidio and 50/30 votes plus 35 anchors. Notebook shutdown verified on training and flush failures. Ruff, mypy and py_compile passed. No GPU run.
 
 - 2026-12-27 TASK-45 complete. Training pytest 86 passed. YAML, Ruff, mypy and py_compile passed. Isolated CLI smoke skipped empty feedback. Synthetic privacy failure blocked publication and eligible retry produced one upload and issue.
+
+- 2026-12-27 TASK-46 complete. All seven offline gates passed. Pytest 261 backend, 155 training/eval/ETL and 1 walkthrough passed. Uvicorn JSON/SSE and CLI smoke passed. 50/29 skipped without publication. Revised owner vote reached 50/30 with 35 anchors. No serving model change.
 
 # Archive
 

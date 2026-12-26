@@ -15,7 +15,7 @@ frontend/             Next.js client
   components/         Interface components
   hooks/              React hooks
   lib/                Shared client utilities
-scripts/              Repository maintenance and smoke checks
+scripts/              Repository maintenance and smoke checks, including test_two_loop.py (backend and KTO dependencies)
   etl/                CPU source review, storage.py ingestion and README.md commands, embedding.py quota and resume, chunks.py windows and capacity, topics.json policy and dry-run fixtures
   office/             Document tools
 training/             CPU SFT builder, packed Gemma trainer, guarded Colab notebook and CLI, checkpoint recovery and CPU regression tests, offline Presidio feedback export, private weekly dataset publication and issue notification, guarded offline KTO notebook and adapter training

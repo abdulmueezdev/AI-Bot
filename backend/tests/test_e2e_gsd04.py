@@ -168,6 +168,13 @@ def _mock_embed_sdk() -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_gsd04_http_e2e_recall_rerank_temporal_invalidation_delete_and_feedback() -> None:
+    await exercise_chat()
+
+
+async def exercise_chat(
+    passage: str = "First public passage", reason: str = "revised"
+) -> list[dict[str, Any]]:
+    """Run both transports and return the isolated owner feedback for offline review."""
     db = _IsolatedSupabase()
     db.user_memories = [
         {
@@ -195,7 +202,7 @@ async def test_gsd04_http_e2e_recall_rerank_temporal_invalidation_delete_and_fee
 
     candidates = [
         RetrievalResult(
-            text="First public passage",
+            text=passage,
             similarity=0.032,
             metadata={"chunk_key": "k/0", "source_file": "first.md", "retrieval_mode": "hybrid_rrf"},
         ),
@@ -301,6 +308,7 @@ async def test_gsd04_http_e2e_recall_rerank_temporal_invalidation_delete_and_fee
             first_a = json.loads(sse_a.text.split("\n\n")[0].removeprefix("data: "))
             msg_a = first_a["message_id"]
             assert first_a["citations"] == ["second.md", "first.md"]
+            assert passage in captured_prompts[-1][1]
             assert first_a["memory_hits_count"] == 1
             assert "[TEMPORAL_BOUNDARY:" in captured_prompts[-1][0]
             assert "User A prefers winter in Prague" in captured_prompts[-1][1]
@@ -345,6 +353,7 @@ async def test_gsd04_http_e2e_recall_rerank_temporal_invalidation_delete_and_fee
                     json={"message_id": msg_a, "rating": "up", "prompt_snapshot": "forged"},
                 )
             ).status_code == 422
+            before_vote = len(captured_prompts)
             fb1 = await client.post(
                 "/api/feedback",
                 headers={"Authorization": "Bearer tok-a"},
@@ -354,8 +363,9 @@ async def test_gsd04_http_e2e_recall_rerank_temporal_invalidation_delete_and_fee
             fb2 = await client.post(
                 "/api/feedback",
                 headers={"Authorization": "Bearer tok-a"},
-                json={"message_id": msg_a, "rating": "down", "reason": "revised"},
+                json={"message_id": msg_a, "rating": "down", "reason": reason},
             )
+            assert len(captured_prompts) == before_vote
             assert fb2.status_code == 200 and fb2.json()["updated"] is True
 
             assert (
@@ -405,6 +415,7 @@ async def test_gsd04_http_e2e_recall_rerank_temporal_invalidation_delete_and_fee
     )
     assert d30 is not None and d30.recency_term == pytest.approx(0.10, abs=1e-9)
     assert d90 is None
+    return db.message_feedback
 
 
 def test_gsd04_real_postgres_rls_and_hybrid_rpc_gate() -> None:
