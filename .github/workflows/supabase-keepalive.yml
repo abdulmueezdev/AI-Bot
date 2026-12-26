@@ -1,0 +1,23 @@
+name: Supabase keepalive
+on:
+  schedule:
+    - cron: "0 12 */4 * *"
+
+permissions: {}
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Count public knowledge chunks
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          status=$(curl --silent --show-error --head --output /dev/null \
+            --connect-timeout 5 --max-time 20 --write-out '%{http_code}' \
+            --header "apikey: ${SUPABASE_ANON_KEY:?}" \
+            --header 'Prefer: count=exact' \
+            "${SUPABASE_URL%/}/rest/v1/knowledge_chunks?select=chunk_key&limit=1")
+          [[ "$status" == 2?? ]]

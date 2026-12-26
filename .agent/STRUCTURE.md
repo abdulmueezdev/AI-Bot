@@ -1,6 +1,7 @@
 # Project Structure
 
 ```
+.github/workflows/    CI and scheduled Supabase corpus count
 backend/              FastAPI service
   app/                Chat, retrieval, memory and ingestion
     routers/          Calendar endpoints

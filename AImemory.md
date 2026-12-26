@@ -28,6 +28,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - message_feedback accepts one row per (user_id, message_id UUID from SSE), rating up/down, optional reason and required text prompt_snapshot and response_snapshot. Clients can read own metadata and edit only rating and reason. Snapshots are insert-only for clients. Message provenance requires application validation.
 - memory_extraction_dlq accepts owner inserts with message_id UUID, JSONB payload, last_error, positive attempts and nullable next_retry_at (NULL stops scheduling). Owners can read retry metadata only. Processing and audit updates require privileged access.
 
+- GitHub Actions uses SUPABASE_URL and SUPABASE_ANON_KEY secrets at `0 12 */4 * *` UTC for HEAD /rest/v1/knowledge_chunks?select=chunk_key&limit=1 with Prefer count=exact. Only 2xx succeeds.
+
 ## 3. Model/Corpus Registry
 
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-2` (768 dimensions). Provider availability unverified.
@@ -54,7 +56,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-10 Return ranked hybrid corpus matches
   - [x] TASK-11 Protect user facts and enforce the anonymous cap
   - [x] TASK-12 Isolate episodes, relationships, feedback and failed writes
-  - [ ] TASK-13 Keep the public corpus reachable without inference
+  - [x] TASK-13 Keep the public corpus reachable without inference
   - [ ] TASK-14 Verify the full storage contract under real policies
 - [ ] GSD-03
   - [ ] TASK-15 Select verified Kafka and classical sources
@@ -110,6 +112,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-11 complete. Migration replay, owner RLS and concurrent anonymous cap verified. Backend pytest 149 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (owner insert, read and delete).
 
 - 2026-12-26 TASK-12 complete. Owner isolation, snapshot protection, ratings, migration replay and 90-day index verified. Backend pytest 149 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (5 RLS tables).
+
+- 2026-12-26 TASK-13 complete. Backend pytest 150 passed, 10 warnings. Ruff and mypy passed. Local workflow CLI smoke passed with migrated anonymous counts (empty and populated), 206 success and 302/401/503 failure. No chat or inference calls.
 
 # Archive
 
