@@ -1,58 +1,104 @@
 "use client";
 
 import { useRef, useEffect } from "react";
+import { Send } from "lucide-react";
+import type { AuthState } from "@/lib/supabase";
 
 interface ChatInputProps {
   input: string;
   setInput: (value: string) => void;
-  handleSend: () => void;
+  onSubmit: () => void;
   isLoading: boolean;
+  authStatus: AuthState["status"];
 }
 
-export default function ChatInput({ input, setInput, handleSend, isLoading }: ChatInputProps) {
+const MAX_LENGTH = 2000;
+
+export default function ChatInput({
+  input,
+  setInput,
+  onSubmit,
+  isLoading,
+  authStatus,
+}: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "96px"; // min-height
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 300)}px`;
-    }
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 56), 180)}px`;
   }, [input]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      if (input.trim() && !isLoading) {
+        onSubmit();
+      }
     }
   };
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (input.trim() && !isLoading) {
+      onSubmit();
+    }
+  };
+
+  const sessionLabel =
+    authStatus === "ready"
+      ? "Anonymous folio"
+      : authStatus === "loading"
+      ? "Preparing folio..."
+      : "Stateless mode";
+
   return (
-    <div className="w-full max-w-full box-border bg-brutal-bg shrink-0 z-20 p-4 pb-6 md:p-8 md:pb-12 border-t-2 border-brutal-text md:border-none">
-      <div className="w-full flex flex-col relative max-w-5xl mx-auto box-border">
-        <div className="relative flex items-end w-full box-border">
+    <div
+      className="shrink-0 w-full bg-stone-50 border-t border-stone-200 px-4 md:px-6 pt-3"
+      style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+    >
+      <form
+        onSubmit={handleFormSubmit}
+        className="max-w-3xl mx-auto flex flex-col gap-2"
+      >
+        <div className="flex items-end gap-2">
           <textarea
             ref={textareaRef}
+            data-testid="chat-input"
+            aria-label="Write your message to Franz Kafka"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="flex-1 w-full box-border bg-brutal-accent border-4 border-brutal-text text-brutal-text focus:border-error focus:outline-none focus:ring-0 resize-none font-mono text-base md:text-xl p-4 pr-24 md:p-6 md:pr-32 h-20 md:h-24 min-h-[80px] md:min-h-[96px] max-h-[200px] md:max-h-[300px] overflow-y-auto leading-relaxed shadow-[4px_4px_0_0_#fff5e6] md:shadow-[8px_8px_0_0_#fff5e6] rounded-none uppercase placeholder:text-outline"
-            placeholder="ENTER YOUR DEFENSE..."
-            rows={2}
+            maxLength={MAX_LENGTH}
+            rows={1}
+            placeholder="Write a note to Prague..."
+            className="flex-1 min-w-0 min-h-14 max-h-44 rounded-sm border border-stone-300 bg-white px-3.5 py-3 text-base text-stone-900 placeholder:text-stone-500 resize-none leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:border-red-800"
           />
           <button
-            onClick={handleSend}
+            type="submit"
+            data-testid="chat-submit"
+            aria-label="Send message"
             disabled={!input.trim() || isLoading}
-            className="absolute right-2 bottom-2 md:right-6 md:bottom-6 bg-brutal-text text-brutal-bg font-mono font-bold px-3 py-2 md:px-6 md:py-3 uppercase tracking-widest hover:bg-error hover:text-brutal-text transition-colors duration-200 border-2 border-brutal-bg disabled:opacity-50 disabled:cursor-not-allowed text-xs md:text-base shrink-0 whitespace-nowrap"
+            className="min-h-11 min-w-11 px-4 rounded-sm bg-red-800 text-stone-50 inline-flex items-center justify-center gap-2 font-mono text-xs hover:bg-red-900 transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
-            Submit
+            <Send className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Send</span>
           </button>
         </div>
-        <div className="mt-4 md:mt-6 flex justify-between w-full font-mono text-[10px] md:text-sm font-bold tracking-widest uppercase text-outline whitespace-nowrap">
-          <span>{isLoading ? "SYSTEM: WAITING..." : "SYSTEM: READY"}</span>
-          <span className="hidden sm:inline">PRESS ENTER TO SUBMIT</span>
-          <span className="sm:hidden">↵ SUBMIT</span>
+
+        <div className="flex items-center justify-between gap-2 font-mono text-xs text-stone-600">
+          <span role="status" aria-live="polite">
+            {isLoading ? "Drafting reply..." : "Ready"}
+          </span>
+          <div className="flex items-center gap-3 tabular-nums">
+            <span>{sessionLabel}</span>
+            <span>
+              {input.length}/{MAX_LENGTH}
+            </span>
+          </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

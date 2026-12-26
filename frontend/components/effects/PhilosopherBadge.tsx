@@ -1,25 +1,31 @@
 /* eslint-disable @next/next/no-img-element */
-import { motion } from 'framer-motion';
 
 interface PhilosopherBadgeProps {
   name: string;
   imageUrl?: string;
 }
 
-export default function PhilosopherBadge({ name, imageUrl }: PhilosopherBadgeProps) {
+export default function PhilosopherBadge({
+  name,
+  imageUrl,
+}: PhilosopherBadgeProps) {
   return (
-    <motion.span 
-      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 align-middle mx-1"
-      whileHover={{ scale: 1.05, backgroundColor: '#1e293b' }}
-    >
+    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 mx-0.5 align-baseline rounded-sm bg-stone-200/80 border border-stone-300 font-mono text-xs text-stone-900">
       {imageUrl ? (
-        <img src={imageUrl} alt={name} className="w-4 h-4 rounded-full object-cover" />
+        <img
+          src={imageUrl}
+          alt={name}
+          className="size-3.5 rounded-full object-cover"
+        />
       ) : (
-        <div className="w-4 h-4 rounded-full bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-[8px] uppercase">
+        <span
+          aria-hidden="true"
+          className="size-3.5 rounded-sm bg-stone-800 text-stone-50 inline-flex items-center justify-center text-[10px] leading-none uppercase"
+        >
           {name.charAt(0)}
-        </div>
+        </span>
       )}
       <span>{name}</span>
-    </motion.span>
+    </span>
   );
 }

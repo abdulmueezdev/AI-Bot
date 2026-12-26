@@ -123,7 +123,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-28 Let owners review memories and rate messages
   - [x] TASK-29 Combine parallel retrieval and temporal cues in both transports
   - [x] TASK-30 Prove private recall and temporal safety over HTTP
-- [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
+- [x] GSD-05 Frontend · Antigravity 2.0
 - [x] GSD-06
   - [x] TASK-31 Build validated CPU-only SFT splits
   - [x] TASK-32 Mask prompt tokens in packed Gemma training
@@ -227,6 +227,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-45 complete. Training pytest 86 passed. YAML, Ruff, mypy and py_compile passed. Isolated CLI smoke skipped empty feedback. Synthetic privacy failure blocked publication and eligible retry produced one upload and issue.
 
 - 2026-12-27 TASK-46 complete. All seven offline gates passed. Pytest 261 backend, 155 training/eval/ETL and 1 walkthrough passed. Uvicorn JSON/SSE and CLI smoke passed. 50/29 skipped without publication. Revised owner vote reached 50/30 with 35 anchors. No serving model change.
+
+- 2026-12-27 GSD-05 complete. Upgraded frontend/ with Supabase anonymous auth (stateless fallback, Bearer only, zero X-User-Id/user_id), live SSE streaming from POST /api/chat/stream/alucard with Prague-1924 retryable error states, accessible thumbs-up/down KTO feedback (POST /api/feedback with optimistic rollback), Radix Archive & Memory drawer (citations, GET /api/memories, Forget AlertDialog + DELETE /api/memories/{id}), archival paper/ink styling (h-dvh, safe-area-inset, tabular-nums, reduced-motion), and GET /api/keepalive calling backend GET /health (0 /chat/alucard hits in uvicorn.log). npm run lint and npm run build passed (0 errors). Reticle verified "yes" on all 6 live assertions (Journeys A, B, C1, C2, C3, D), desktop 1280px & mobile 375px overflow 0px, console errors 0. Saved flow replay passed (1/1, 100%); reticle gate --since HEAD~1 reported uncovered: [] and coverage 100% (1/1) with exit 1 due to unflowed [frontend/app/page.tsx, frontend/components/ChatMessage.tsx, frontend/components/EmptyState.tsx]. Local Supabase shim used for E2E because remote Supabase has anonymous_users=false and migrations 001-005 unapplied.
 
 # Archive
 
