@@ -9,6 +9,7 @@ backend/              FastAPI service
   scripts/            Backend operations
   supabase/migrations/ PostgreSQL corpus and tenant memory schemas, indexes and RLS
 clones/               Legacy root clone assets
+eval/                 Offline evaluation CLI, locked fixtures and regression tests
 frontend/             Next.js client
   app/                Pages and API routes
   components/         Interface components

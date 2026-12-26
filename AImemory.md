@@ -63,6 +63,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Colab notebook and standalone --colab --repo OWNER/NAME --used-cu USED --planned-cu PLANNED read MyDrive/sft/{train,val,test}.jsonl and store checkpoints under MyDrive/sft/checkpoints. Each entry owns Drive flush and runtime release.
 
+- python eval/run_suite.py --dry-run checks SHA-256 locks for local Kafka v1 fixtures in eval/fixtures. Ratings and temporal classifications are synthetic.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -112,7 +114,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-34 Run the same guarded SFT path from Colab
   - [x] TASK-35 Verify SFT recovery and masking without consuming credits
 - [ ] GSD-07
-  - [ ] TASK-36 Lock the persona and temporal evaluation inputs
+  - [x] TASK-36 Lock the persona and temporal evaluation inputs
   - [ ] TASK-37 Measure slop, repetition and forgetting
   - [ ] TASK-38 Score retrieval against locked relevance judgments
   - [ ] TASK-39 Produce matching CTO scorecards
@@ -186,6 +188,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-34 complete. Colab notebook and CLI verified with CPU doubles through split validation, trainer setup and single release on success and errors. Training pytest 31 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 
 - 2026-12-27 TASK-35 complete. GSD-06 passed. CLI and notebook doubles rejected split overlap and resumed masked training from the last complete checkpoint after interruption. Training pytest 35 passed. CLI --dry-run smoke, notebook guards, py_compile, Ruff and mypy passed. Zero paid calls, no GPU allocation or live training.
+
+- 2026-12-27 TASK-36 complete. Locked five Kafka axes and 50 temporal probes. Eval pytest 12 passed. Synthetic CLI smoke, py_compile, Ruff and mypy passed.
 
 # Archive
 

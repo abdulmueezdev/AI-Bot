@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 35
-**Current Task:** TASK-35 Complete (GSD-06 complete)
+**Tasks Completed:** 36
+**Current Task:** TASK-36 Complete (GSD-07 in progress)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-27 TASK-36 complete. Locked five Kafka axes and 50 temporal probes. Eval pytest 12 passed. Synthetic CLI smoke, py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-35 complete. GSD-06 passed. CLI and notebook doubles rejected split overlap and resumed masked training from the last complete checkpoint after interruption. Training pytest 35 passed. CLI --dry-run smoke, notebook guards, py_compile, Ruff and mypy passed. Zero paid calls, no GPU allocation or live training.
 
