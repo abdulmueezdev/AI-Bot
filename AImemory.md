@@ -66,6 +66,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - python eval/run_suite.py --dry-run checks SHA-256 locks for local Kafka v1 fixtures in eval/fixtures. All results are synthetic. EQ-Bench Slop uses local phrase markers per response and excess case-folded four-grams divided by total windows within responses. HoneyHive forgetting counts losses among previously correct canaries. Lower is better for all three rates, with zero reference rates.
 - Retrieval v1 averages Recall@5 and MRR@3 over all five synthetic queries. Rank distinct metadata.chunk_key values by first appearance. Missing hits score zero.
 
+- Add `--output-dir DIR` to the evaluation dry run for scorecard.json and scorecard.md. Both report synthetic Kafka v1 results only.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -118,7 +120,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-36 Lock the persona and temporal evaluation inputs
   - [x] TASK-37 Measure slop, repetition and forgetting
   - [x] TASK-38 Score retrieval against locked relevance judgments
-  - [ ] TASK-39 Produce matching CTO scorecards
+  - [x] TASK-39 Produce matching CTO scorecards
   - [ ] TASK-40 Prove reproducible evaluation and invalid-input rejection
 - [ ] GSD-08
   - [ ] TASK-41 Scrub feedback before it can leave the export job
@@ -195,6 +197,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-37 complete. Synthetic CLI smoke matched slop 1/4, repeated four-grams 1/8 and forgetting 2/40. Eval pytest 25 passed. py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-38 complete. Synthetic CLI smoke matched Recall@5 0.7 and MRR@3 4/15. Eval pytest 42 passed. py_compile, Ruff and mypy passed.
+
+- 2026-12-27 TASK-39 complete. Offline CLI smoke passed with matching JSON and Markdown across five simulated gates. Eval pytest 43 passed. py_compile, Ruff and mypy passed.
 
 # Archive
 

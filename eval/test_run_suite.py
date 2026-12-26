@@ -149,3 +149,46 @@ def test_unreturned_query_and_missing_key() -> None:
     assert suite.retrieval_scores(truth, {}) == {"recall_at_5": 0, "mrr_at_3": 0}
     with pytest.raises(ValueError, match="chunk_key"):
         suite.retrieval_scores(truth, {"q": [SimpleNamespace(metadata={})]})
+
+
+def test_offline_scorecards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compare the CLI artifacts with network access forbidden."""
+    import socket
+
+    def offline(*args: object, **kwargs: object) -> None:
+        pytest.fail("Network access during dry run")
+
+    monkeypatch.setattr(socket, "socket", offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    output = tmp_path / "reports"
+    monkeypatch.setattr(
+        sys, "argv", ["suite", "--dry-run", "--output-dir", str(output)]
+    )
+    suite.main()
+    result = json.loads((output / "scorecard.json").read_text())
+    report = (output / "scorecard.md").read_text()
+    assert result["synthetic"] is True
+    assert "Simulated result" in report
+    for key in ("candidate", "benchmark_version", "missing_evidence"):
+        assert result[key] and result[key] in report
+    assert result["counts"] == {
+        "personagym": 5,
+        "timechara": 50,
+        "eqbench": 4,
+        "honeyhive": 40,
+        "retrieval": 5,
+    }
+    expected = []
+    for gate, count in result["counts"].items():
+        assert result[gate]
+        for metric, value in result[gate].items():
+            fields = value if isinstance(value, dict) else {"": value}
+            for field, score in fields.items():
+                label = f"{metric}.{field}" if field else metric
+                expected.append([gate, str(count), label, str(score)])
+    rows = [
+        line.strip("| ").split(" | ")
+        for line in report.splitlines()
+        if line.startswith("| ")
+    ]
+    assert sorted(rows[2:]) == sorted(expected)

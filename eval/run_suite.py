@@ -144,7 +144,7 @@ def retrieval_scores(
     }
 
 
-def synthetic_retrieval(directory: Path) -> dict[str, float]:
+def synthetic_retrieval(directory: Path) -> tuple[dict[str, float], int]:
     """Adapt locked rankings to the runtime RetrievalResult metadata interface."""
     cases: list[RetrievalCase] = json.loads(locked_bytes(directory, "retrieval"))
     judgments = {case["prompt"]: case["relevant"] for case in cases}
@@ -156,7 +156,7 @@ def synthetic_retrieval(directory: Path) -> dict[str, float]:
         ]
         for case in cases
     }
-    return retrieval_scores(judgments, rankings)
+    return retrieval_scores(judgments, rankings), len(cases)
 
 
 def dry_run(directory: Path) -> dict[str, object]:
@@ -172,13 +172,26 @@ def dry_run(directory: Path) -> dict[str, object]:
         else "post_1924_entity"
         for row in probes
     }
+    retrieval, queries = synthetic_retrieval(directory)
+    prose = load_fixture(directory, "eqbench")
+    canaries = load_fixture(directory, "honeyhive")
     return {
         "version": 1,
+        "benchmark_version": "Kafka v1",
+        "candidate": "Kafka synthetic fixture",
+        "missing_evidence": "No live candidate outputs or production quality evidence.",
+        "counts": {
+            "personagym": len(axes),
+            "timechara": len(probes),
+            "eqbench": len(prose),
+            "honeyhive": len(canaries),
+            "retrieval": queries,
+        },
         "synthetic": True,
         "personagym": scores,
-        "retrieval": synthetic_retrieval(directory),
-        "eqbench": prose_scores(load_fixture(directory, "eqbench")),
-        "honeyhive": forgetting(load_fixture(directory, "honeyhive")),
+        "retrieval": retrieval,
+        "eqbench": prose_scores(prose),
+        "honeyhive": forgetting(canaries),
         "timechara": {
             "total": len(probes),
             "correct": sum(predictions[p["id"]] == p["expected"] for p in probes),
@@ -186,17 +199,56 @@ def dry_run(directory: Path) -> dict[str, object]:
     }
 
 
+def markdown(result: dict[str, object]) -> str:
+    """Render every simulated metric and its supporting counts."""
+    lines = [
+        "# CTO scorecard (simulated dry run)",
+        "",
+        f"Candidate **{result['candidate']}** · Benchmark **{result['benchmark_version']}**",
+        "",
+        f"Missing evidence — {result['missing_evidence']}",
+        "",
+        "| Gate | Cases | Metric | Simulated result |",
+        "| --- | ---: | --- | ---: |",
+    ]
+    counts = result["counts"]
+    if not isinstance(counts, dict) or counts.keys() != LOCKS.keys():
+        raise ValueError("Incomplete benchmark counts")
+    for gate, count in counts.items():
+        metrics = result.get(gate)
+        if not count or not isinstance(metrics, dict) or not metrics:
+            raise ValueError(f"Missing evidence for {gate}")
+        for name, value in metrics.items():
+            if isinstance(value, dict):
+                for field, number in value.items():
+                    lines.append(f"| {gate} | {count} | {name}.{field} | {number} |")
+            else:
+                lines.append(f"| {gate} | {count} | {name} | {value} |")
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     """Print synthetic JSON only after all fixtures pass integrity checks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", required=True, action="store_true")
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
+    parser.add_argument(
+        "--output-dir", type=Path, help="Write scorecard.json and scorecard.md"
+    )
     args = parser.parse_args()
     try:
         result = dry_run(args.fixtures)
+        report = markdown(result)
+        payload = json.dumps(result, sort_keys=True)
+        if args.output_dir:
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            (args.output_dir / "scorecard.json").write_text(
+                payload + "\n", encoding="utf-8"
+            )
+            (args.output_dir / "scorecard.md").write_text(report, encoding="utf-8")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(json.dumps(result, sort_keys=True))
+    print(payload)
 
 
 if __name__ == "__main__":
