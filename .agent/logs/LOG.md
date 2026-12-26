@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 17:23 UTC
-**Tasks Completed:** 11
-**Current Task:** TASK-11 Complete
+**Last Updated:** 2026-12-26 17:25 UTC
+**Tasks Completed:** 12
+**Current Task:** TASK-12 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-12 complete. Owner isolation, snapshot protection, ratings, migration replay and 90-day index verified. Backend pytest 149 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (5 RLS tables).
 
 - 2026-12-26 TASK-11 complete. Migration replay, owner RLS and concurrent anonymous cap verified. Backend pytest 149 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (owner insert, read and delete).
 

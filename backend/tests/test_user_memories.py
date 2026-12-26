@@ -39,6 +39,7 @@ def test_user_memories() -> None:
     $$;
     {(MIGRATIONS / "001_hybrid_rag_halfvec.sql").read_text()}
     {migration}
+    {tenant_checks()}
     {guest}
     INSERT INTO user_memories(content) SELECT 'guest' FROM generate_series(1,199);
     RESET ROLE;
@@ -91,7 +92,93 @@ def test_user_memories() -> None:
     {denied("UPDATE user_memories SET valid_to = NULL WHERE content = 'last'", "check_violation")}
     SELECT 'active', count(*) FROM user_memories WHERE valid_to IS NULL;
     """)
+    assert "user_episodes_ttl_90d" in output
     assert "visible|201" in output
     assert "missing|0" in output
     assert "Anonymous memory limit exceeded" in output
     assert "active|200" in output
+
+
+def tenant_checks() -> str:
+    """Check replayed guest rows and member operations across the new tables."""
+    message = "12345678123456781234567812345678"
+    tables = {
+        "user_episodes": ("content,importance", "'episode',8", "importance=7"),
+        "user_relationship_state": ("state", "'{}'", "state='{}'"),
+        "message_feedback": (
+            "message_id,rating,prompt_snapshot,response_snapshot",
+            f"'{message}','up','prompt','reply'",
+            "rating='down'",
+        ),
+        "memory_extraction_dlq": (
+            "message_id,payload,last_error",
+            f"'{message}','{{}}','failure'",
+            "attempts=2",
+        ),
+    }
+    seeds = ""
+    checks = ""
+    for table, (columns, values, change) in tables.items():
+        insert = f"INSERT INTO {table} ({columns}) VALUES ({values})"
+        seeds += insert + ";\n"
+        forged = f"INSERT INTO {table} (user_id,{columns}) VALUES ('{GUEST}',{values})"
+        update = f"UPDATE {table} SET {change}"
+        delete = f"DELETE FROM {table}"
+        mutable = table.startswith("user_")
+        mutations = ""
+        for statement, allowed in [(update, table != "memory_extraction_dlq"), (delete, mutable)]:
+            if allowed:
+                mutations += f"""
+                DO $$ BEGIN
+                    {statement};
+                    IF FOUND THEN RAISE EXCEPTION 'foreign mutation'; END IF;
+                END $$;
+                """
+            else:
+                mutations += denied(statement)
+        checks += f"""
+        SET ROLE authenticated;
+        SET request.jwt.claims = '{{"sub":"{GUEST}","is_anonymous":true}}';
+        DO $$ BEGIN
+            IF (SELECT count(user_id) FROM {table}) <> 1 THEN RAISE EXCEPTION 'lost row'; END IF;
+        END $$;
+        SET request.jwt.claims = '{{"sub":"{MEMBER}","is_anonymous":false}}';
+        DO $$ BEGIN
+            IF EXISTS (SELECT user_id FROM {table}) THEN RAISE EXCEPTION 'leak'; END IF;
+        END $$;
+        {mutations}
+        {denied(forged)}
+        {insert};
+        {denied(f"UPDATE {table} SET user_id='{GUEST}'")}
+        SET request.jwt.claims = '{{}}';
+        DO $$ BEGIN
+            IF EXISTS (SELECT user_id FROM {table}) THEN RAISE EXCEPTION 'missing uid'; END IF;
+        END $$;
+        RESET ROLE;
+        SET ROLE anon;
+        {denied(f"PERFORM user_id FROM {table}")}
+        {denied(insert)}
+        RESET ROLE;
+        """
+    return f"""
+    SET ROLE authenticated;
+    SET request.jwt.claims = '{{"sub":"{GUEST}","is_anonymous":true}}';
+    {seeds}
+    RESET ROLE;
+    {(MIGRATIONS / "002_four_tier_rls_memory.sql").read_text()}
+    {checks}
+    SET ROLE authenticated;
+    SET request.jwt.claims = '{{"sub":"{MEMBER}","is_anonymous":false}}';
+    UPDATE message_feedback SET rating='down';
+    {denied("UPDATE message_feedback SET rating='bad'", "check_violation")}
+    {denied("PERFORM prompt_snapshot FROM message_feedback")}
+    {denied("PERFORM response_snapshot FROM message_feedback")}
+    {denied("UPDATE message_feedback SET response_snapshot='other'")}
+    {denied("UPDATE message_feedback SET message_id=gen_random_uuid()")}
+    {denied("PERFORM payload FROM memory_extraction_dlq")}
+    {denied("UPDATE memory_extraction_dlq SET attempts=2")}
+    RESET ROLE;
+    SET enable_seqscan = off;
+    EXPLAIN SELECT id FROM user_episodes WHERE last_accessed_at < now() - interval '90 days';
+    RESET enable_seqscan;
+    """

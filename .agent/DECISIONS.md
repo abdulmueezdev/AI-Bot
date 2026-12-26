@@ -14,3 +14,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [ ] low | TASK-9 | Use a caller-supplied stable chunk_key primary key — source and chunk position survive content corrections (alternative: content hash)
 - [ ] low | TASK-10 | Limit each search channel and results to 80 to match the HNSW search budget (alternative: unbounded lexical candidates)
 - [ ] low | TASK-11 | Require read committed semantics for anonymous capacity checks — a fixed snapshot can miss commits after waiting on the owner lock (alternative: maintain per-account counters)
+- [ ] low | TASK-12 | Scope feedback UUIDs to the owner and restrict client reads to metadata — prevents cross-owner ID conflicts and snapshot disclosure (alternative: globally unique message IDs)
