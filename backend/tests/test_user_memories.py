@@ -19,9 +19,14 @@ def denied(statement: str, error: str = "insufficient_privilege") -> str:
     """
 
 
-def test_user_memories() -> None:
-    """Replay the migration and race two authenticated sessions for slot 200."""
-    migration = (MIGRATIONS / "002_four_tier_rls_memory.sql").read_text()
+def test_storage_contract() -> None:
+    """Replay both migrations and race two authenticated sessions for slot 200."""
+    migrations = "\n".join(
+        (MIGRATIONS / name).read_text()
+        for name in ("001_hybrid_rag_halfvec.sql", "002_four_tier_rls_memory.sql")
+    )
+    seeds, checks = tenant_checks()
+    snapshot = storage_snapshot()
     guest = f"""SET ROLE authenticated;
         SET request.jwt.claims = '{{"sub":"{GUEST}","is_anonymous":true}}';"""
     transfer = f"UPDATE user_memories SET user_id = '{GUEST}'"
@@ -37,15 +42,30 @@ def test_user_memories() -> None:
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
         SELECT (current_setting('request.jwt.claims', true)::jsonb ->> 'sub')::uuid
     $$;
-    {(MIGRATIONS / "001_hybrid_rag_halfvec.sql").read_text()}
-    {migration}
-    {tenant_checks()}
+    {migrations}
+    SET ROLE anon;
+    SELECT 'empty', count(*) FROM hybrid_search_kafka('court', NULL);
+    RESET ROLE;
+    INSERT INTO knowledge_chunks(chunk_key,domain,era_year,content,embedding)
+    VALUES ('trial','kafka_canon',1924,'court',array_fill(1::real, ARRAY[512]));
     {guest}
+    {seeds}
     INSERT INTO user_memories(content) SELECT 'guest' FROM generate_series(1,199);
     RESET ROLE;
-    {migration}
+    CREATE TEMP TABLE original AS {snapshot};
+    {migrations}
+    SELECT 'changed', count(*) FROM (TABLE original EXCEPT ALL ({snapshot})) AS differences;
+    SELECT 'added', count(*) FROM (({snapshot}) EXCEPT ALL TABLE original) AS differences;
+    SET ROLE anon;
+    SELECT 'public', chunk_key FROM hybrid_search_kafka('court', NULL);
+    {denied("DELETE FROM knowledge_chunks")}
+    RESET ROLE;
+    {checks}
     SET ROLE authenticated;
     SET request.jwt.claims = '{{"sub":"{MEMBER}","is_anonymous":false}}';
+    SELECT 'hybrid', chunk_key, abs(score - 2.0/61) < 1e-10
+    FROM hybrid_search_kafka('court', array_fill(1::real, ARRAY[512])::extensions.halfvec);
+    {denied("UPDATE knowledge_chunks SET content='changed'")}
     INSERT INTO user_memories(content) SELECT 'member' FROM generate_series(1,201);
     SELECT 'visible', count(*) FROM user_memories;
     DO $$
@@ -92,6 +112,15 @@ def test_user_memories() -> None:
     {denied("UPDATE user_memories SET valid_to = NULL WHERE content = 'last'", "check_violation")}
     SELECT 'active', count(*) FROM user_memories WHERE valid_to IS NULL;
     """)
+    assert set(output.splitlines()).issuperset(
+        {
+            "empty|0",
+            "changed|0",
+            "added|0",
+            "public|trial",
+            "hybrid|trial|t",
+        }
+    )
     assert "user_episodes_ttl_90d" in output
     assert "visible|201" in output
     assert "missing|0" in output
@@ -99,7 +128,22 @@ def test_user_memories() -> None:
     assert "active|200" in output
 
 
-def tenant_checks() -> str:
+def storage_snapshot() -> str:
+    """Compare complete rows as administrator, including restricted columns."""
+    tables = (
+        "knowledge_chunks",
+        "user_memories",
+        "user_episodes",
+        "user_relationship_state",
+        "message_feedback",
+        "memory_extraction_dlq",
+    )
+    return " UNION ALL ".join(
+        f"SELECT '{table}', to_jsonb(t) FROM public.{table} AS t" for table in tables
+    )
+
+
+def tenant_checks() -> tuple[str, str]:
     """Check replayed guest rows and member operations across the new tables."""
     message = "12345678123456781234567812345678"
     tables = {
@@ -126,7 +170,10 @@ def tenant_checks() -> str:
         delete = f"DELETE FROM {table}"
         mutable = table.startswith("user_")
         mutations = ""
-        for statement, allowed in [(update, table != "memory_extraction_dlq"), (delete, mutable)]:
+        for statement, allowed in [
+            (update, table != "memory_extraction_dlq"),
+            (delete, mutable),
+        ]:
             if allowed:
                 mutations += f"""
                 DO $$ BEGIN
@@ -160,12 +207,9 @@ def tenant_checks() -> str:
         {denied(insert)}
         RESET ROLE;
         """
-    return f"""
-    SET ROLE authenticated;
-    SET request.jwt.claims = '{{"sub":"{GUEST}","is_anonymous":true}}';
-    {seeds}
-    RESET ROLE;
-    {(MIGRATIONS / "002_four_tier_rls_memory.sql").read_text()}
+    return (
+        seeds,
+        f"""
     {checks}
     SET ROLE authenticated;
     SET request.jwt.claims = '{{"sub":"{MEMBER}","is_anonymous":false}}';
@@ -181,4 +225,5 @@ def tenant_checks() -> str:
     SET enable_seqscan = off;
     EXPLAIN SELECT id FROM user_episodes WHERE last_accessed_at < now() - interval '90 days';
     RESET enable_seqscan;
-    """
+    """,
+    )

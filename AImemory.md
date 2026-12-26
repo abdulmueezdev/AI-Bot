@@ -51,13 +51,13 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-6 Stream real provider deltas safely
   - [x] TASK-7 Serve SSE alongside legacy JSON chat
   - [x] TASK-8 Prove the chat and Render contract end to end
-- [ ] GSD-02
+- [x] GSD-02
   - [x] TASK-9 Store dated 512d knowledge chunks safely
   - [x] TASK-10 Return ranked hybrid corpus matches
   - [x] TASK-11 Protect user facts and enforce the anonymous cap
   - [x] TASK-12 Isolate episodes, relationships, feedback and failed writes
   - [x] TASK-13 Keep the public corpus reachable without inference
-  - [ ] TASK-14 Verify the full storage contract under real policies
+  - [x] TASK-14 Verify the full storage contract under real policies
 - [ ] GSD-03
   - [ ] TASK-15 Select verified Kafka and classical sources
   - [ ] TASK-16 Restrict encyclopedia ingestion by topic and era
@@ -114,6 +114,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-12 complete. Owner isolation, snapshot protection, ratings, migration replay and 90-day index verified. Backend pytest 149 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (5 RLS tables).
 
 - 2026-12-26 TASK-13 complete. Backend pytest 150 passed, 10 warnings. Ruff and mypy passed. Local workflow CLI smoke passed with migrated anonymous counts (empty and populated), 206 success and 302/401/503 failure. No chat or inference calls.
+
+- 2026-12-26 TASK-14 complete. Both migrations replayed without row changes across six tables. RPC, RLS, cap, grants and keepalive passed. Backend pytest 150 passed, 10 warnings, 0 skipped. Ruff, mypy and disposable psql smoke passed.
 
 # Archive
 
