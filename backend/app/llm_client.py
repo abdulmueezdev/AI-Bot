@@ -1,7 +1,8 @@
 """Ordered OpenAI-compatible chat providers."""
 
-import re
 import time
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass
 
 import httpx
@@ -9,6 +10,7 @@ import structlog
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings, get_settings
+from app.llm_stream import VisibleText, read_stream
 from app.prompt_builder import PromptResult
 
 logger = structlog.get_logger(__name__)
@@ -104,25 +106,6 @@ def _providers(settings: Settings) -> list[_Provider]:
     return slots
 
 
-def _visible_text(content: str) -> str:
-    """Discard nested and unfinished thought blocks before returning prose."""
-    parts = []
-    depth = start = 0
-    for tag in re.finditer(
-        r"<(/?)(?:think|thinking|thought|reasoning)\b[^>]*>", content, re.I
-    ):
-        if not depth:
-            if tag[1]:
-                parts.clear()
-            else:
-                parts.append(content[start : tag.start()])
-        depth = max(0, depth - 1) if tag[1] else depth + 1
-        start = tag.end()
-    if not depth:
-        parts.append(content[start:])
-    return "".join(parts).strip()
-
-
 async def generate(
     prompt: PromptResult,
     *,
@@ -130,6 +113,21 @@ async def generate(
     session_id: str = "unknown",
 ) -> LLMResponse:
     """Try each configured provider once, preserving request validation failures."""
+    async with aclosing(_route(prompt, stream=False)) as results:
+        return await anext(results)
+
+
+def generate_stream(
+    prompt: PromptResult, *, clone_id: str, session_id: str = "unknown"
+) -> AsyncGenerator[LLMResponse, None]:
+    """Yield visible deltas. Callers should close the iterator on disconnect."""
+    return _route(prompt, stream=True)
+
+
+async def _route(
+    prompt: PromptResult, *, stream: bool
+) -> AsyncGenerator[LLMResponse, None]:
+    """Retry only while no visible response has been delivered."""
     settings = get_settings()
     payload = {
         "messages": [
@@ -142,32 +140,37 @@ async def generate(
         "presence_penalty": settings.llm_presence_penalty,
         "max_tokens": settings.max_output_tokens,
     }
+    if stream:
+        payload["stream"] = True
+    emitted = False
     start = time.monotonic()
     async with httpx.AsyncClient(timeout=20.0) as client:
         for slot in _providers(settings):
             try:
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     f"{slot.base_url}/chat/completions",
                     headers={"Authorization": f"Bearer {slot.key}"} if slot.key else {},
                     json={**payload, **slot.options, "model": slot.model},
-                )
-                if response.status_code in (400, 413, 422):
-                    raise LLMRequestError
-                response.raise_for_status()
-                completion = _Completion.model_validate_json(response.content)
-            except (httpx.HTTPError, ValidationError):
+                ) as response:
+                    if response.status_code in (400, 413, 422):
+                        raise LLMRequestError
+                    response.raise_for_status()
+                    async for text, tokens in _results(response, stream):
+                        emitted = True
+                        yield LLMResponse(
+                            text=text,
+                            model_used=slot.model,
+                            provider=slot.name,
+                            tokens_used=tokens,
+                            latency_ms=(time.monotonic() - start) * 1000,
+                        )
+                    if emitted:
+                        return
+            except (httpx.HTTPError, ValidationError) as exc:
                 logger.warning("llm_provider_failed", provider=slot.name)
-                continue
-            text = _visible_text(completion.choices[0].message.content)
-            if not text:
-                continue
-            return LLMResponse(
-                text=text,
-                model_used=slot.model,
-                provider=slot.name,
-                tokens_used=completion.usage.total_tokens if completion.usage else 0,
-                latency_ms=(time.monotonic() - start) * 1000,
-            )
+                if emitted:
+                    raise LLMUnavailableError("Provider stream interrupted") from exc
     raise LLMUnavailableError("All providers unavailable")
 
 
@@ -186,3 +189,17 @@ class _Usage(BaseModel):
 class _Completion(BaseModel):
     choices: list[_Choice] = Field(min_length=1)
     usage: _Usage | None = None
+
+
+async def _results(
+    response: httpx.Response, stream: bool
+) -> AsyncIterator[tuple[str, int]]:
+    """Validate provider output and yield visible text with available token counts."""
+    if stream:
+        async for delta in read_stream(response):
+            yield delta, 0
+        return
+    completion = _Completion.model_validate_json(await response.aread())
+    text = VisibleText().feed(completion.choices[0].message.content, final=True).strip()
+    if text:
+        yield text, completion.usage.total_tokens if completion.usage else 0

@@ -9,3 +9,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 ## Open
 - [ ] low | TASK-4 | Use one attempt per provider and Settings for generation defaults — immediate failover bounds calls and avoids stale clone overrides (alternative: retry each provider first)
 - [ ] low | TASK-5 | Reuse GEMINI_API_KEY for AI Studio and allow blank GOOGLE_MODEL to skip chat there — preserves the existing Google credential contract (alternative: require a separate chat key)
+- [ ] low | TASK-6 | Require [DONE] for provider stream success — a dropped connection can otherwise look complete (alternative: accept EOF)

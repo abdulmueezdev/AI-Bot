@@ -34,7 +34,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-3 Let Kafka answer in natural untruncated prose
   - [x] TASK-4 Route by provider and preserve retryable failures
   - [x] TASK-5 Complete the ordered free provider chain
-  - [ ] TASK-6 Stream real provider deltas safely
+  - [x] TASK-6 Stream real provider deltas safely
   - [ ] TASK-7 Serve SSE alongside legacy JSON chat
   - [ ] TASK-8 Prove the chat and Render contract end to end
 - [ ] GSD-02
@@ -90,6 +90,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-3 complete. Kafka prose preserved through chat and memory. Backend pytest 119 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (200 complete prose, 422 sanitized blank).
 - 2026-12-26 TASK-4 complete. Explicit Groq and OpenRouter failover. Backend pytest 122 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 on exhaustion).
 - 2026-12-26 TASK-5 complete. Five-slot failover and thought filtering. Backend pytest 124 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 after five attempts).
+- 2026-12-26 TASK-6 complete. Provider deltas stream with thought filtering and failover before visible output only. Backend pytest 130 passed, 10 warnings with shortened retry delays. Ruff, mypy and offline CLI smoke passed (two visible deltas, clean closure).
 
 # Archive
 

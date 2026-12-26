@@ -24,6 +24,21 @@ def _make_prompt_result() -> PromptResult:
     )
 
 
+def _router_settings() -> Settings:
+    """Configure two offline provider slots."""
+    return Settings.model_validate(
+        {
+            "groq_api_key": "primary",
+            "openrouter_api_key": "fallback",
+            "gemini_api_key": "",
+            "cloudflare_account_id": "",
+            "custom_lora_base_url": "",
+            "supabase_url": "https://example.org",
+            "supabase_key": "dummy",
+        }
+    )
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("first", [200, 429, 503, "timeout", 400, 422, "empty"])
 async def test_provider_order(first: int | str) -> None:
@@ -48,17 +63,7 @@ async def test_provider_order(first: int | str) -> None:
         )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-    settings = Settings.model_validate(
-        {
-            "groq_api_key": "primary",
-            "openrouter_api_key": "fallback",
-            "gemini_api_key": "",
-            "cloudflare_account_id": "",
-            "custom_lora_base_url": "",
-            "supabase_url": "https://example.org",
-            "supabase_key": "dummy",
-        }
-    )
+    settings = _router_settings()
     with (
         patch("app.llm_client.httpx.AsyncClient", return_value=client),
         patch("app.llm_client.get_settings", return_value=settings),
