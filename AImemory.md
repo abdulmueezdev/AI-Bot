@@ -61,6 +61,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - training.sft_checkpoints.run_sft requires mounted Drive, private Hub repo, L4 and supplied monthly used plus planned CU within 200. Recovery uses model, options and split fingerprints with file hashes.
 
+- Colab notebook and standalone --colab --repo OWNER/NAME --used-cu USED --planned-cu PLANNED read MyDrive/sft/{train,val,test}.jsonl and store checkpoints under MyDrive/sft/checkpoints. Each entry owns Drive flush and runtime release.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -107,7 +109,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-31 Build validated CPU-only SFT splits
   - [x] TASK-32 Mask prompt tokens in packed Gemma training
   - [x] TASK-33 Resume checkpoints and release Colab even on errors
-  - [ ] TASK-34 Run the same guarded SFT path from Colab
+  - [x] TASK-34 Run the same guarded SFT path from Colab
   - [ ] TASK-35 Verify SFT recovery and masking without consuming credits
 - [ ] GSD-07
   - [ ] TASK-36 Lock the persona and temporal evaluation inputs
@@ -180,6 +182,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-32 complete. Verified packed assistant-only masks and trainer setup with CPU doubles. Training pytest 14 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 
 - 2026-12-27 TASK-33 complete. CPU doubles verified L4 and CU preflight, Drive/private Hub recovery and release on errors. Training pytest 25 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
+
+- 2026-12-27 TASK-34 complete. Colab notebook and CLI verified with CPU doubles through split validation, trainer setup and single release on success and errors. Training pytest 31 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 
 # Archive
 

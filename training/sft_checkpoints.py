@@ -99,45 +99,67 @@ def run_sft(
 ) -> Any:
     """Train on mounted Drive with operator budget estimates and a private HfApi repo."""
     try:
-        if gpu not in {"L4", "NVIDIA L4"} or not (
-            math.isfinite(used_cu)
-            and 0 <= used_cu < 200
-            and 0 < planned_cu <= 200 - used_cu
-        ):
-            raise ValueError("Requires L4 and available monthly CU")
-        info = api.model_info(repo_id)
-        if info.private is not True:
-            raise ValueError("Private model repository required")
-        identity = json.dumps([MODEL, OPTIONS, splits], sort_keys=True).encode()
-        prefix = "sft/" + hashlib.sha256(identity).hexdigest()
-        root = drive_dir / prefix
-        root.mkdir(parents=True, exist_ok=True)
-        snapshot = api.snapshot_download(
-            repo_id=repo_id,
-            revision=info.sha,
-            allow_patterns=[prefix + "/checkpoint-*/*"],
+        return train(
+            splits,
+            drive_dir,
+            repo_id,
+            gpu=gpu,
+            used_cu=used_cu,
+            planned_cu=planned_cu,
+            api=api,
         )
-        resume = recover(root, Path(snapshot) / prefix)
-        trainer = build_trainer(splits, str(root))
-
-        def mirror(args: Any, state: Any, control: Any, **kwargs: Any) -> None:
-            """Publish the retained pair in one Hub commit after Trainer rotation."""
-            path = root / f"checkpoint-{state.global_step}"
-            (path / MARKER).write_text(json.dumps(manifest(path)))
-            api.upload_folder(
-                repo_id=repo_id,
-                folder_path=str(root),
-                path_in_repo=prefix,
-                allow_patterns=["checkpoint-*/*"],
-                delete_patterns=["checkpoint-*/*"],
-            )
-
-        callback = import_module("transformers").TrainerCallback()
-        callback.on_save = mirror
-        trainer.add_callback(callback)
-        return trainer.train(resume_from_checkpoint=str(resume) if resume else None)
     finally:
         try:
             drive.flush_and_unmount()
         finally:
             runtime.unassign()
+
+
+def train(
+    splits: dict[str, list[Row]],
+    drive_dir: Path,
+    repo_id: str,
+    *,
+    gpu: str,
+    used_cu: float,
+    planned_cu: float,
+    api: Any,
+) -> Any:
+    """Run inside the caller's guarded runtime, including checkpoint recovery."""
+    if gpu not in {"L4", "NVIDIA L4"} or not (
+        math.isfinite(used_cu)
+        and 0 <= used_cu < 200
+        and 0 < planned_cu <= 200 - used_cu
+    ):
+        raise ValueError("Requires L4 and available monthly CU")
+    info = api.model_info(repo_id)
+    if info.private is not True:
+        raise ValueError("Private model repository required")
+    identity = json.dumps([MODEL, OPTIONS, splits], sort_keys=True).encode()
+    prefix = "sft/" + hashlib.sha256(identity).hexdigest()
+    root = drive_dir / prefix
+    root.mkdir(parents=True, exist_ok=True)
+    snapshot = api.snapshot_download(
+        repo_id=repo_id,
+        revision=info.sha,
+        allow_patterns=[prefix + "/checkpoint-*/*"],
+    )
+    resume = recover(root, Path(snapshot) / prefix)
+    trainer = build_trainer(splits, str(root))
+
+    def mirror(args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+        """Publish the retained pair in one Hub commit after Trainer rotation."""
+        path = root / f"checkpoint-{state.global_step}"
+        (path / MARKER).write_text(json.dumps(manifest(path)))
+        api.upload_folder(
+            repo_id=repo_id,
+            folder_path=str(root),
+            path_in_repo=prefix,
+            allow_patterns=["checkpoint-*/*"],
+            delete_patterns=["checkpoint-*/*"],
+        )
+
+    callback = import_module("transformers").TrainerCallback()
+    callback.on_save = mirror
+    trainer.add_callback(callback)
+    return trainer.train(resume_from_checkpoint=str(resume) if resume else None)

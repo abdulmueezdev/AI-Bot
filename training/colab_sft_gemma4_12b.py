@@ -3,13 +3,15 @@
 import argparse
 import json
 import re
+import sys
 from importlib import import_module
+from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
-    from training.build_sft_dataset import Row, validate_splits
+    from training.build_sft_dataset import SPLITS, Row, validate_splits
 else:
-    from build_sft_dataset import Row, validate_splits
+    from build_sft_dataset import SPLITS, Row, validate_splits
 
 MODEL = "unsloth/gemma-4-12b-it"
 OPTIONS: dict[str, Any] = dict(
@@ -169,8 +171,56 @@ def build_trainer(splits: dict[str, list[Row]], output_dir: str) -> Any:
     return trainer
 
 
-if __name__ == "__main__":
+def train_from_drive(root: Path, repo: str, used_cu: float, planned_cu: float) -> None:
+    """Validate builder output against the ordered corpus manifest before GPU access."""
+    from training.sft_checkpoints import train
+
+    splits = {}
+    for name in SPLITS:
+        with (root / f"{name}.jsonl").open(encoding="utf-8") as stream:
+            splits[name] = [json.loads(line) for line in stream]
+    validate_splits(splits)
+    train(
+        splits,
+        root / "checkpoints",
+        repo,
+        gpu=import_module("torch").cuda.get_device_name(0),
+        used_cu=used_cu,
+        planned_cu=planned_cu,
+        api=import_module("huggingface_hub").HfApi(),
+    )
+
+
+def main() -> None:
+    """Inspect configuration locally or run with an operator-supplied Colab budget."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dry-run", action="store_true", required=True)
-    parser.parse_args()
-    print(json.dumps(dict(model_name=MODEL, load_in_4bit=True, **OPTIONS)))
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--colab", action="store_true")
+    parser.add_argument("--repo")
+    parser.add_argument("--used-cu", type=float)
+    parser.add_argument("--planned-cu", type=float)
+    args = parser.parse_args()
+    if args.dry_run:
+        print(json.dumps(dict(model_name=MODEL, load_in_4bit=True, **OPTIONS)))
+        return
+    drive = import_module("google.colab.drive")
+    runtime = import_module("google.colab.runtime")
+    try:
+        if not args.repo or args.used_cu is None or args.planned_cu is None:
+            parser.error("--colab requires --repo, --used-cu and --planned-cu")
+        drive.mount("/content/drive")
+        train_from_drive(
+            Path("/content/drive/MyDrive/sft"), args.repo, args.used_cu, args.planned_cu
+        )
+    finally:
+        try:
+            drive.flush_and_unmount()
+        finally:
+            runtime.unassign()
+
+
+if __name__ == "__main__":
+    if not __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    main()
