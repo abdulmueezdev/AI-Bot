@@ -95,7 +95,7 @@ class TestChatEndpoint:
             response="I am Alucard.",
             clone_id="alucard",
             session_id="test_session",
-            model_used="llama-3.1-70b-versatile",
+            model_used="qwen/qwen3.8-27b",
             provider="groq",
             context_chunks_used=2,
             latency_ms=500.0,

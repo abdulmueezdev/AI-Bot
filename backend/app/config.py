@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     )
 
     # ── LLM Providers ──────────────────────────────────────────────────
-    groq_api_key: str = Field(..., description="Groq API key for Llama 3.1")
+    groq_api_key: str = Field(..., description="Groq API key")
     openrouter_api_key: str = Field(..., description="OpenRouter fallback API key")
 
     # ── Embedding Provider ─────────────────────────────────────────────
@@ -34,11 +34,11 @@ class Settings(BaseSettings):
 
     # ── Model Selection ────────────────────────────────────────────────
     groq_model: str = Field(
-        default="llama-3.3-70b-versatile",
+        default="qwen/qwen3.8-27b",
         description="Primary Groq model identifier",
     )
     openrouter_model: str = Field(
-        default="meta-llama/llama-4-scout-17b-16e-instruct",
+        default="google/gemma-4-26b-a4b-it:free",
         description="Fallback OpenRouter model identifier",
     )
     embedding_model: str = Field(
@@ -73,7 +73,10 @@ class Settings(BaseSettings):
     )
 
     # ── LLM Generation ─────────────────────────────────────────────────
-    llm_temperature: float = Field(default=0.7, description="LLM sampling temperature")
+    llm_temperature: float = Field(default=0.85, ge=0, le=2)
+    llm_top_p: float = Field(default=0.92, gt=0, le=1)
+    llm_presence_penalty: float = Field(default=0.25, ge=-2, le=2)
+    llm_frequency_penalty: float = Field(default=0.15, ge=-2, le=2)
 
     # ── Retry Settings ─────────────────────────────────────────────────
     max_retries: int = Field(

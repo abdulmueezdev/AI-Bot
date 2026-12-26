@@ -63,7 +63,7 @@ class TestHandleChat:
 
         mock_generate.return_value = LLMResponse(
             text="I am Alucard. Hope is indeed the cruelest instrument.",
-            model_used="llama-3.3-70b-versatile",
+            model_used="qwen/qwen3.8-27b",
             provider="groq",
             tokens_used=120,
             latency_ms=500.0,
@@ -77,7 +77,7 @@ class TestHandleChat:
 
         assert isinstance(result, ChatResult)
         assert result.clone_id == "alucard"
-        assert result.model_used == "llama-3.3-70b-versatile"
+        assert result.model_used == "qwen/qwen3.8-27b"
         assert result.session_id == "test_session"
         assert result.latency_ms > 0
         assert "Alucard" in result.response

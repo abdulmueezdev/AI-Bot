@@ -12,13 +12,13 @@
 Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Render Free uses `rootDir: backend` and `CLONE_DATA_DIR=./clones` for `backend/clones/alucard/config.yaml`.
-- `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Input blank after sanitization returns HTTP 422. Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number).
+- `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Input blank after sanitization returns HTTP 422. Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number). Provider validation failures return 422. Exhaustion returns HTTP 503 with `{"detail":{"code":"llm_unavailable","retryable":true}}`.
 - `GET /health` returns status and version (strings) and clones (clone ID to integer document count). A failed count can return zero.
 - `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
 
 ## 3. Model/Corpus Registry
 
-- Settings defaults are Groq `llama-3.3-70b-versatile`, OpenRouter `meta-llama/llama-4-scout-17b-16e-instruct` and `gemini-embedding-2` (768 dimensions). Provider availability unverified.
+- Settings defaults are Groq `qwen/qwen3.8-27b`, OpenRouter `google/gemma-4-26b-a4b-it:free` and `gemini-embedding-2` (768 dimensions). Provider availability unverified.
 - Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
 
 ## 4. Colab CU Ledger
@@ -32,7 +32,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-1 Verify the sandbox and initialize the CTO ledger
   - [x] TASK-2 Load the tracked Kafka clone on Render Free
   - [x] TASK-3 Let Kafka answer in natural untruncated prose
-  - [ ] TASK-4 Route by provider and preserve retryable failures
+  - [x] TASK-4 Route by provider and preserve retryable failures
   - [ ] TASK-5 Complete the ordered free provider chain
   - [ ] TASK-6 Stream real provider deltas safely
   - [ ] TASK-7 Serve SSE alongside legacy JSON chat
@@ -88,6 +88,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-1 verified sandbox access and prerequisite mappings, initialized ledger. Config pytest 4 passed. Isolated GET /health returned HTTP 200 with valid JSON.
 - 2026-12-26 TASK-2 complete. Render loads tracked Kafka config locally. Backend pytest 116 passed, 8 warnings with shortened retry delays. Ruff, mypy and isolated curl GET /health JSON passed.
 - 2026-12-26 TASK-3 complete. Kafka prose preserved through chat and memory. Backend pytest 119 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (200 complete prose, 422 sanitized blank).
+- 2026-12-26 TASK-4 complete. Explicit Groq and OpenRouter failover. Backend pytest 122 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 on exhaustion).
 
 # Archive
 

@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 16:35 UTC
-**Tasks Completed:** 3
-**Current Task:** TASK-3 Complete
+**Last Updated:** 2026-12-26 16:37 UTC
+**Tasks Completed:** 4
+**Current Task:** TASK-4 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-4 complete. Explicit Groq and OpenRouter failover. Backend pytest 122 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 on exhaustion).
 
 - 2026-12-26 TASK-3 complete. Kafka prose preserved through chat and memory. Backend pytest 119 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (200 complete prose, 422 sanitized blank).
 

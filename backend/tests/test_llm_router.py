@@ -1,20 +1,15 @@
-"""Tests for the LLM client — Groq (primary) + OpenRouter (fallback) routing.
+"""Exercise both chat providers without network access."""
 
-Asserts that:
-- Primary (Groq) is tried first.
-- On Groq failure, fallback to OpenRouter.
-- LLMUnavailableError raised when both fail.
-- Model name is logged/returned on every successful call.
-- Retry backoff logic is exercised.
-"""
+import json
+from unittest.mock import patch
 
-from __future__ import annotations
-
-from unittest.mock import AsyncMock, MagicMock, patch
-
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 
-from app.llm_client import LLMResponse, LLMUnavailableError, generate
+from app.config import Settings
+from app.llm_client import LLMRequestError, LLMResponse, generate
+from app.main import app
 from app.prompt_builder import PromptResult
 
 
@@ -30,127 +25,96 @@ def _make_prompt_result() -> PromptResult:
 
 
 @pytest.mark.asyncio
-class TestGenerate:
-    """Tests for the generate() function."""
+@pytest.mark.parametrize("first", [200, 429, 503, "timeout", 400, 422, "empty"])
+async def test_provider_order(first: int | str) -> None:
+    """Inspect wire payloads, bounded attempts and client cleanup."""
+    requests: list[httpx.Request] = []
 
-    async def test_groq_success_returns_response(self) -> None:
-        """Successful Groq call should return an LLMResponse with correct provider."""
-        prompt = _make_prompt_result()
-
-        mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
-        mock_response.choices[0].message.content = "I am Alucard."
-        mock_response.usage = MagicMock()
-        mock_response.usage.total_tokens = 100
-
-        mock_client = AsyncMock()
-        mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
-        mock_client.close = AsyncMock()
-
-        with patch("app.llm_client.AsyncGroq", return_value=mock_client):
-            result = await generate(prompt, clone_id="alucard")
-
-        assert isinstance(result, LLMResponse)
-        assert result.provider == "groq"
-        assert result.text == "I am Alucard."
-        assert result.tokens_used == 100
-
-    async def test_groq_model_name_in_response(self) -> None:
-        """The model name should be included in the response."""
-        prompt = _make_prompt_result()
-
-        mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
-        mock_response.choices[0].message.content = "Response"
-        mock_response.usage = MagicMock()
-        mock_response.usage.total_tokens = 50
-
-        mock_client = AsyncMock()
-        mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
-        mock_client.close = AsyncMock()
-
-        with patch("app.llm_client.AsyncGroq", return_value=mock_client):
-            result = await generate(prompt, clone_id="alucard")
-
-        assert result.model_used != ""
-        assert isinstance(result.model_used, str)
-
-    async def test_fallback_to_openrouter_on_groq_failure(self) -> None:
-        """When Groq fails, should fall back to OpenRouter."""
-        prompt = _make_prompt_result()
-
-        # Groq fails
-        mock_groq_client = AsyncMock()
-        mock_groq_client.chat.completions.create = AsyncMock(
-            side_effect=RuntimeError("Groq rate limited")
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            if first == "timeout":
+                raise httpx.ReadTimeout("timeout")
+            if first == "empty":
+                return httpx.Response(200, json={"choices": []})
+            if isinstance(first, int) and first != 200:
+                return httpx.Response(first)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "A letter."}}],
+                "usage": {"total_tokens": 50},
+            },
         )
-        mock_groq_client.close = AsyncMock()
 
-        # OpenRouter succeeds
-        mock_http_response = MagicMock()
-        mock_http_response.status_code = 200
-        mock_http_response.json.return_value = {
-            "choices": [{"message": {"content": "Fallback response"}}],
-            "usage": {"total_tokens": 75},
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    settings = Settings.model_validate(
+        {
+            "groq_api_key": "primary",
+            "openrouter_api_key": "fallback",
+            "gemini_api_key": "dummy",
+            "supabase_url": "https://example.org",
+            "supabase_key": "dummy",
         }
+    )
+    with (
+        patch("app.llm_client.httpx.AsyncClient", return_value=client),
+        patch("app.llm_client.get_settings", return_value=settings),
+    ):
+        if first in (400, 422):
+            with pytest.raises(LLMRequestError):
+                await generate(_make_prompt_result(), clone_id="alucard")
+        else:
+            result = await generate(_make_prompt_result(), clone_id="alucard")
+            assert isinstance(result, LLMResponse)
+            assert result.text == "A letter."
+            assert result.tokens_used == 50
+            assert result.latency_ms >= 0
+            assert result.provider == ("groq" if first == 200 else "openrouter")
+            assert result.model_used == json.loads(requests[-1].content)["model"]
 
-        with (
-            patch("app.llm_client.AsyncGroq", return_value=mock_groq_client),
-            patch("app.llm_client.httpx.AsyncClient") as mock_http_cls,
-        ):
-            mock_http_client = AsyncMock()
-            mock_http_client.post = AsyncMock(return_value=mock_http_response)
-            mock_http_client.__aenter__ = AsyncMock(return_value=mock_http_client)
-            mock_http_client.__aexit__ = AsyncMock(return_value=False)
-            mock_http_cls.return_value = mock_http_client
-
-            result = await generate(prompt, clone_id="alucard")
-
-        assert result.provider == "openrouter"
-        assert result.text == "Fallback response"
-
-    async def test_all_providers_fail_raises_unavailable(self) -> None:
-        """When both Groq and OpenRouter fail, LLMUnavailableError should be raised."""
-        prompt = _make_prompt_result()
-
-        # Groq fails
-        mock_groq_client = AsyncMock()
-        mock_groq_client.chat.completions.create = AsyncMock(
-            side_effect=RuntimeError("Groq down")
+    assert client.is_closed
+    assert len(requests) == (1 if first in (200, 400, 422) else 2)
+    assert requests[0].url.host == "api.groq.com"
+    assert requests[0].headers["authorization"] == "Bearer primary"
+    assert json.loads(requests[0].content) == {
+        "model": "qwen/qwen3.8-27b",
+        "messages": [
+            {"role": "system", "content": "You are Alucard."},
+            {"role": "user", "content": "Hello"},
+        ],
+        "temperature": 0.85,
+        "top_p": 0.92,
+        "presence_penalty": 0.25,
+        "frequency_penalty": 0.15,
+        "max_tokens": 512,
+    }
+    if len(requests) == 2:
+        assert requests[1].url.host == "openrouter.ai"
+        assert requests[1].headers["authorization"] == "Bearer fallback"
+        assert (
+            json.loads(requests[1].content)["model"] == "google/gemma-4-26b-a4b-it:free"
         )
-        mock_groq_client.close = AsyncMock()
 
-        # OpenRouter also fails
-        with (
-            patch("app.llm_client.AsyncGroq", return_value=mock_groq_client),
-            patch("app.llm_client.httpx.AsyncClient") as mock_http_cls,
-        ):
-            mock_http_client = AsyncMock()
-            mock_http_client.post = AsyncMock(
-                side_effect=RuntimeError("OpenRouter down")
-            )
-            mock_http_client.__aenter__ = AsyncMock(return_value=mock_http_client)
-            mock_http_client.__aexit__ = AsyncMock(return_value=False)
-            mock_http_cls.return_value = mock_http_client
 
-            with pytest.raises(LLMUnavailableError):
-                await generate(prompt, clone_id="alucard")
+def test_exhaustion() -> None:
+    """Route actual provider exhaustion through the JSON endpoint."""
+    attempts: list[str] = []
 
-    async def test_latency_is_positive(self) -> None:
-        """Latency should be a positive number on successful call."""
-        prompt = _make_prompt_result()
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        attempts.append(json.loads(request.content)["model"])
+        return httpx.Response(503)
 
-        mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
-        mock_response.choices[0].message.content = "Response"
-        mock_response.usage = MagicMock()
-        mock_response.usage.total_tokens = 50
+    async def chat(**kwargs: object) -> LLMResponse:
+        return await generate(_make_prompt_result(), clone_id="alucard")
 
-        mock_client = AsyncMock()
-        mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
-        mock_client.close = AsyncMock()
-
-        with patch("app.llm_client.AsyncGroq", return_value=mock_client):
-            result = await generate(prompt, clone_id="alucard")
-
-        assert result.latency_ms >= 0
+    client = httpx.AsyncClient(transport=httpx.MockTransport(unavailable))
+    with (
+        patch("app.llm_client.httpx.AsyncClient", return_value=client),
+        patch("app.router.handle_chat", side_effect=chat),
+    ):
+        response = TestClient(app).post("/chat/alucard", json={"message": "Hello"})
+    assert client.is_closed
+    assert len(attempts) == 2
+    assert response.status_code == 503
+    assert response.json() == {"detail": {"code": "llm_unavailable", "retryable": True}}

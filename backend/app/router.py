@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.ingest import ingest_clone_data
-from app.llm_client import LLMUnavailableError
+from app.llm_client import LLMRequestError, LLMUnavailableError
 from app.orchestrator import handle_chat
 from app.safety import validate_clone_id
 from app.vector_store import get_collection_count
@@ -116,11 +116,13 @@ async def chat_endpoint(clone_id: str, request: ChatRequest) -> ChatResponse:
             latency_ms=result.latency_ms,
         )
 
+    except LLMRequestError:
+        raise HTTPException(status_code=422, detail="Invalid generation request.") from None
     except LLMUnavailableError:
         log.error("llm_unavailable")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="All language model providers are currently unavailable. Please try again later.",
+            detail={"code": "llm_unavailable", "retryable": True},
         )
     except HTTPException:
         raise  # Re-raise HTTP exceptions (e.g., 404 from validate_clone_id)
