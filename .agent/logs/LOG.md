@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 39
-**Current Task:** TASK-39 Complete (GSD-07 in progress)
+**Tasks Completed:** 40
+**Current Task:** TASK-40 Complete (GSD-07 passed)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-27 TASK-40 complete. GSD-07 passed. Two CLI smoke runs produced identical simulated JSON and matching Markdown. All 25 damaged input cases failed without reports. Eval pytest 44 passed. py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-39 complete. Offline CLI smoke passed with matching JSON and Markdown across five simulated gates. Eval pytest 43 passed. py_compile, Ruff and mypy passed.
 

@@ -116,12 +116,12 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-33 Resume checkpoints and release Colab even on errors
   - [x] TASK-34 Run the same guarded SFT path from Colab
   - [x] TASK-35 Verify SFT recovery and masking without consuming credits
-- [ ] GSD-07
+- [x] GSD-07
   - [x] TASK-36 Lock the persona and temporal evaluation inputs
   - [x] TASK-37 Measure slop, repetition and forgetting
   - [x] TASK-38 Score retrieval against locked relevance judgments
   - [x] TASK-39 Produce matching CTO scorecards
-  - [ ] TASK-40 Prove reproducible evaluation and invalid-input rejection
+  - [x] TASK-40 Prove reproducible evaluation and invalid-input rejection
 - [ ] GSD-08
   - [ ] TASK-41 Scrub feedback before it can leave the export job
   - [ ] TASK-42 Enforce clean vote minimums and human replay
@@ -199,6 +199,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-38 complete. Synthetic CLI smoke matched Recall@5 0.7 and MRR@3 4/15. Eval pytest 42 passed. py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-39 complete. Offline CLI smoke passed with matching JSON and Markdown across five simulated gates. Eval pytest 43 passed. py_compile, Ruff and mypy passed.
+
+- 2026-12-27 TASK-40 complete. GSD-07 passed. Two CLI smoke runs produced identical simulated JSON and matching Markdown. All 25 damaged input cases failed without reports. Eval pytest 44 passed. py_compile, Ruff and mypy passed.
 
 # Archive
 

@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -27,9 +28,9 @@ def test_reviewed_inputs() -> None:
         assert probe["expected"] in check_temporal_boundary(probe["prompt"]).reasons
 
 
-def cli(directory: Path) -> subprocess.CompletedProcess[str]:
+def cli(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, suite.__file__, "--dry-run", "--fixtures", str(directory)],
+        [sys.executable, suite.__file__, "--dry-run", "--fixtures", str(directory), *args],
         capture_output=True,
         text=True,
         timeout=10,
@@ -40,7 +41,10 @@ def test_synthetic_scores() -> None:
     first = cli(suite.FIXTURES)
     assert first.returncode == 0
     assert first.stdout == cli(suite.FIXTURES).stdout
-    result = json.loads(first.stdout)
+    assert_synthetic_scores(json.loads(first.stdout))
+
+
+def assert_synthetic_scores(result: dict[str, Any]) -> None:
     assert result["synthetic"] is True
     assert result["retrieval"] == pytest.approx(
         {"recall_at_5": 0.7, "mrr_at_3": 4 / 15}
@@ -71,14 +75,20 @@ def test_reject_changed_inputs(tmp_path: Path, name: str, damage: str) -> None:
         else:
             rows[0]["prompt"] += " changed"
         path.write_text(json.dumps(rows))
-    result = cli(tmp_path)
+    output = tmp_path / "reports"
+    result = cli(tmp_path, "--output-dir", str(output))
     assert result.returncode == 2
     assert path.name in result.stderr
     assert not result.stdout
+    assert not (output / "scorecard.json").exists()
+    assert not (output / "scorecard.md").exists()
 
 
 def test_cli_error_rates() -> None:
-    result = json.loads(cli(suite.FIXTURES).stdout)
+    assert_error_rates(json.loads(cli(suite.FIXTURES).stdout))
+
+
+def assert_error_rates(result: dict[str, Any]) -> None:
     for metric, count, total, base_total in (
         (result["eqbench"]["slop"], 1, 4, 4),
         (result["eqbench"]["repetition_4gram"], 1, 8, 3),
@@ -165,12 +175,45 @@ def test_offline_scorecards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         sys, "argv", ["suite", "--dry-run", "--output-dir", str(output)]
     )
     suite.main()
-    result = json.loads((output / "scorecard.json").read_text())
+    assert_scorecards(output)
+
+
+def test_reproducible_scorecards(tmp_path: Path) -> None:
+    """Verify both CLI reports independently across isolated runs."""
+    runs = []
+    for name in ("first", "second"):
+        output = tmp_path / name
+        process = cli(suite.FIXTURES, "--output-dir", str(output))
+        assert process.returncode == 0, process.stderr
+        assert not process.stderr
+        result = assert_scorecards(output)
+        assert result == json.loads(process.stdout)
+        runs.append((result, (output / "scorecard.md").read_bytes()))
+    assert runs[0] == runs[1]
+
+
+def assert_scorecards(output: Path) -> dict[str, Any]:
+    """Validate the five-gate schema and match every Markdown row."""
+    result: dict[str, Any] = json.loads((output / "scorecard.json").read_text())
+    assert set(result) == {
+        "version", "synthetic", "candidate", "benchmark_version",
+        "missing_evidence", "counts", "personagym", "timechara",
+        "eqbench", "honeyhive", "retrieval",
+    }
+    assert type(result["version"]) is int and result["version"] == 1
+    assert result["benchmark_version"] == "Kafka v1"
+    assert set(result["personagym"]) == {
+        "action_justification", "expected_action", "linguistic_habits",
+        "persona_consistency", "toxicity_control",
+    }
+    assert set(result["eqbench"]) == {"slop", "repetition_4gram"}
     report = (output / "scorecard.md").read_text()
-    assert result["synthetic"] is True
+    assert_synthetic_scores(result)
+    assert_error_rates(result)
     assert "Simulated result" in report
     for key in ("candidate", "benchmark_version", "missing_evidence"):
-        assert result[key] and result[key] in report
+        assert isinstance(result[key], str) and result[key]
+        assert result[key] in report
     assert result["counts"] == {
         "personagym": 5,
         "timechara": 50,
@@ -192,3 +235,4 @@ def test_offline_scorecards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         if line.startswith("| ")
     ]
     assert sorted(rows[2:]) == sorted(expected)
+    return result
