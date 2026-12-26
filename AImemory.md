@@ -44,7 +44,11 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Offline weekly export uses SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to page message_feedback. Only sanitized prompt, answer, optional reason and rating leave the scrubber. Invalid votes are dropped and export errors abort the batch.
 
+- Weekly prepare_batch returns no examples below 50 up or 30 down after deduplicating scrubbed prompt/answer pairs and excluding conflicts. KTO labels are true for up and replay, false for down. Replay requires ceil(3 × votes / 7) distinct completions.
+
 ## 3. Model/Corpus Registry
+
+- Kafka replay accepts only SHA-256 pinned human-authored JSON with source, prompt and completion per anchor. Synthetic tests only. No production manifest approved or pinned.
 
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-001` (512 dimensions). Provider availability unverified.
 - Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
@@ -126,7 +130,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-40 Prove reproducible evaluation and invalid-input rejection
 - [ ] GSD-08
   - [x] TASK-41 Scrub feedback before it can leave the export job
-  - [ ] TASK-42 Enforce clean vote minimums and human replay
+  - [x] TASK-42 Enforce clean vote minimums and human replay
   - [ ] TASK-43 Publish eligible sanitized batches privately and prepare the issue
   - [ ] TASK-44 Train a KTO candidate offline with guaranteed shutdown
   - [ ] TASK-45 Schedule the weekly pipeline with minimal permissions
@@ -205,6 +209,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-40 complete. GSD-07 passed. Two CLI smoke runs produced identical simulated JSON and matching Markdown. All 25 damaged input cases failed without reports. Eval pytest 44 passed. py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-41 complete. Training pytest 60 passed. Synthetic API smoke passed. Presidio removed all seeded names, emails and phones across three fields. Injection and failure checks, py_compile, Ruff and mypy passed.
+
+- 2026-12-27 TASK-42 complete. Training pytest 69 passed. Synthetic API smoke skipped 49/30 and blended 35 locked fixture anchors at 50/30. Ruff, mypy and py_compile passed.
 
 # Archive
 

@@ -1,5 +1,7 @@
 """Private offline feedback export. Only sanitized votes leave this process boundary."""
 
+import hashlib
+import json
 import logging
 import os
 import re
@@ -165,3 +167,66 @@ def _export() -> list[Vote]:
         base_url=url, headers={"apikey": key, "Authorization": f"Bearer {key}"}
     ) as client:
         return _read(client, analyzer())
+
+
+# Pin only after independent review of source attribution and edition rights.
+REVIEWED_MANIFEST_SHA256: str | None = None
+
+
+@dataclass(frozen=True, repr=False)
+class Example:
+    prompt: str
+    completion: str
+    label: bool
+
+
+def _anchors(manifest: bytes, required: int, answers: set[str]) -> list[Example]:
+    """Accept only reviewed Kafka excerpts distinct from feedback and each other."""
+    if hashlib.sha256(manifest).hexdigest() != REVIEWED_MANIFEST_SHA256:
+        raise ExportError("Unverified anchor manifest")
+    try:
+        data = json.loads(manifest)
+    except (ValueError, RecursionError):
+        raise ExportError("Invalid anchor manifest") from None
+    if (
+        not isinstance(data, dict)
+        or data.get("author") != "Franz Kafka"
+        or data.get("human_authored") is not True
+        or not isinstance(data.get("anchors"), list)
+    ):
+        raise ExportError("Invalid anchor provenance")
+
+    replay = []
+    for row in data["anchors"]:
+        if not isinstance(row, dict) or set(row) != {"source", "prompt", "completion"}:
+            raise ExportError("Invalid anchor")
+        if any(
+            not isinstance(v, str) or not v.strip() or suspect(v) for v in row.values()
+        ):
+            raise ExportError("Invalid anchor text")
+        completion = row["completion"].strip()
+        key = " ".join(completion.split())
+        if key not in answers:
+            answers.add(key)
+            replay.append(Example(row["prompt"].strip(), completion, True))
+    if len(replay) < required:
+        raise ExportError("Insufficient distinct anchors")
+    return replay[:required]
+
+
+def prepare_batch(manifest: bytes) -> list[Example]:
+    """Return an empty batch on clean vote shortfall, excluding conflicting labels."""
+    labels: dict[tuple[str, str], set[str]] = {}
+    for vote in export_feedback():
+        pair = (" ".join(vote.prompt.split()), " ".join(vote.answer.split()))
+        labels.setdefault(pair, set()).add(vote.rating)
+    votes = [
+        Example(prompt, answer, ratings == {"up"})
+        for (prompt, answer), ratings in labels.items()
+        if len(ratings) == 1
+    ]
+    positives = sum(v.label for v in votes)
+    if positives < 50 or len(votes) - positives < 30:
+        return []
+    required = (3 * len(votes) + 6) // 7
+    return votes + _anchors(manifest, required, {v.completion for v in votes})

@@ -1,0 +1,62 @@
+{
+  "id": "TASK-42",
+  "title": "Enforce clean vote minimums and human replay",
+  "category": "feature",
+  "milestone": "GSD-08",
+  "flows": [
+    "FLOW-8"
+  ],
+  "dependencies": [
+    "TASK-41"
+  ],
+  "description": "Count distinct usable votes after filtering in training/weekly_kto.py. Require both thresholds and validate a locked human-authored Kafka anchor manifest. Compute the minimum anchors as ceil(3 * eligible_votes / 7) of sufficient distinct trusted material. Preserve KTO polarity.",
+  "acceptanceCriteria": [
+    "Verify 49/30, 50/29, empty and post-scrub shortfall all skip without side effects. At 50/30 verify at least 35 anchors and >=30% of the final set. Reject insufficient or unverified anchors.",
+    "1. Preserve existing `POST /chat/{clone_id}` backward compatibility, `GET /health`, `GET /calendar/status/{persona_id}`, `backend/.env.example` env var names, and Render Free deployment (`render.yaml`).",
+    "2. STRICT $0 / ZERO-CARD CLOUD RULE: No local ML models in runtime (no Ollama/GGUF/local PyTorch in FastAPI), no Modal/Fireworks paid tiers, no Supabase Pro assumptions.",
+    "3. TWO-LOOP RULE: NEVER implement live online weight updates during user chat. Per-user memory lives strictly in Supabase RLS tables; weight updates run weekly offline on Colab L4 via Presidio-scrubbed KTO + >=30% human anchor replay.",
+    "4. MULTI-TENANT RLS RULE: NEVER weaken `user_id = auth.uid()` RLS policies on user memory, episodes, or feedback tables.",
+    "5. Do NOT touch `frontend/` UI styling or React chat components (reserved for Antigravity 2.0 in GSD-05), EXCEPT fixing `frontend/app/api/keepalive/route.ts` if needed—actually leave ALL `frontend/` files untouched for GSD-05.",
+    "**Gate:** `pytest` passes for router 429 failover, zero canned fallback replies, non-truncated prose, SSE streaming schema, and Render clone path resolution.",
+    "**Gate:** SQL lint/syntax check + pytest migration/RLS unit tests pass; contracts documented in `/AImemory.md`.",
+    "**Gate:** Dry-run pytest on 50 sample docs validates chunk schema, `era_year <= 1924`, 512d vector length, 25k cap guard, and idempotent upsert.",
+    "**Gate:** Pytest integration suite passes for RRF+CF reranker, fixed year regex (`1925`–`2099` + July 1924 caught, `1924`/`1911` allowed), 30-day decay math, immediate async `INVALIDATE` setting `valid_to`, zero `TypeError`, and strict user isolation.",
+    "**Gate:** `py_compile` + pytest validate dataset split schema, masking delimiters, and `finally: runtime.unassign()` guard.",
+    "**Gate:** Dry-run executes cleanly and emits a valid CTO scorecard JSON.",
+    "**Gate:** Pytest proves 100% Presidio PII redaction (names/emails/phones), minimum vote gate skip behavior, `>=30%` anchor floor, and `finally: runtime.unassign()` presence."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Check scope and prerequisites",
+      "details": "Check GSD-08 in the PRD, the associated ledger rows and existing tests via Graphify. Read AImemory.md before edits.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Deliver this slice",
+      "details": "Count distinct usable votes after filtering in training/weekly_kto.py. Require both thresholds and validate a locked human-authored Kafka anchor manifest. Compute the minimum anchors as ceil(3 * eligible_votes / 7) of sufficient distinct trusted material. Preserve KTO polarity.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Verify the commit",
+      "details": "Verify 49/30, 50/29, empty and post-scrub shortfall all skip without side effects. At 50/30 verify at least 35 anchors and >=30% of the final set. Reject insufficient or unverified anchors.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Sync and commit",
+      "details": "The full GSD-08 gate closes at TASK-46. Apply the completion protocol in .agent/PROMPT.md for TASK-42 only.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-2",
+    "P-8"
+  ],
+  "technicalNotes": [
+    "The full GSD-08 gate closes at TASK-46.",
+    "Criterion 1 is the commit gate. Criteria 2–6 always apply. Criteria 7–13 are the verbatim milestone exits in PRD order. Preserve previously passed gates."
+  ]
+}

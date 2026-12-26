@@ -1,5 +1,7 @@
 """Exercise the private export against synthetic PostgREST pages."""
 
+import hashlib
+import json
 import logging
 from pathlib import Path
 
@@ -145,3 +147,80 @@ def test_closed(
         job.export_feedback()
     assert error.value.__context__ is None
     assert TEXTS[0] not in str(error.value) + caplog.text
+
+
+def feedback(up: int, down: int) -> list[job.Vote]:
+    return [
+        job.Vote("prompt", f"{rating} response {i}", None, rating)
+        for rating, count in (("up", up), ("down", down))
+        for i in range(count)
+    ]
+
+
+def reviewed(monkeypatch: pytest.MonkeyPatch, count: int, **changes: object) -> bytes:
+    data = {
+        "author": "Franz Kafka",
+        "human_authored": True,
+        "anchors": [
+            {"source": "synthetic", "prompt": "continue", "completion": f"excerpt {i}"}
+            for i in range(count)
+        ],
+        **changes,
+    }
+    manifest = json.dumps(data).encode()
+    monkeypatch.setattr(
+        job, "REVIEWED_MANIFEST_SHA256", hashlib.sha256(manifest).hexdigest()
+    )
+    return manifest
+
+
+@pytest.mark.parametrize("up,down", [(49, 30), (50, 29), (0, 0)])
+def test_skip_before_manifest(
+    monkeypatch: pytest.MonkeyPatch, up: int, down: int
+) -> None:
+    monkeypatch.setattr(job, "export_feedback", lambda: feedback(up, down))
+    assert job.prepare_batch(b"") == []
+
+
+def test_scrub_collision(
+    monkeypatch: pytest.MonkeyPatch, detector: AnalyzerEngine
+) -> None:
+    votes = feedback(48, 30)
+    for email in ("first@example.org", "second@example.org"):
+        vote = job.sanitize(
+            dict(ROW, prompt_snapshot=f"Write to {email}", reason=None), detector
+        )
+        assert vote
+        votes.append(vote)
+    assert votes[-1] == votes[-2]
+    monkeypatch.setattr(job, "export_feedback", lambda: votes)
+    assert job.prepare_batch(b"") == []
+
+
+def test_conflicting_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    votes = feedback(50, 30) + [job.Vote("prompt", "up response 0", None, "down")]
+    monkeypatch.setattr(job, "export_feedback", lambda: votes)
+    assert job.prepare_batch(b"") == []
+
+
+@pytest.mark.parametrize("up,required", [(50, 35), (54, 36), (55, 37)])
+def test_replay(monkeypatch: pytest.MonkeyPatch, up: int, required: int) -> None:
+    votes = feedback(up, 30)
+    monkeypatch.setattr(job, "export_feedback", lambda: votes + votes)
+    batch = job.prepare_batch(reviewed(monkeypatch, 40))
+    assert [v.label for v in batch] == [True] * up + [False] * 30 + [True] * required
+    assert required * 10 >= len(batch) * 3
+
+
+def test_reject_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(job, "export_feedback", lambda: feedback(50, 30))
+    for change in ({"author": "unknown"}, {"human_authored": False}):
+        with pytest.raises(job.ExportError):
+            job.prepare_batch(reviewed(monkeypatch, 35, **change))
+    with pytest.raises(job.ExportError):
+        job.prepare_batch(reviewed(monkeypatch, 35) + b" ")
+    with pytest.raises(job.ExportError):
+        job.prepare_batch(reviewed(monkeypatch, 34))
+    rows = json.loads(reviewed(monkeypatch, 34))["anchors"]
+    with pytest.raises(job.ExportError):
+        job.prepare_batch(reviewed(monkeypatch, 0, anchors=rows + rows))
