@@ -20,6 +20,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
 - Migration 001 creates public.knowledge_chunks with public read access via RLS. Upsert on chunk_key (stable text identifying source and chunk position). Required domain is kafka_canon, classical_antiquity or era_encyclopedia. era_year must be at most 1924. Stored search_vector uses simple tokenization with optional context_header weighted A and required content weighted B (GIN). Required embedding is extensions.halfvec(512) with cosine HNSW (m=16, ef_construction=64).
 
+- Public read RPC `public.hybrid_search_kafka(query_text text, query_embedding extensions.halfvec(512), match_count integer DEFAULT 10)` runs as caller (anon or authenticated). NULL disables either search channel. Returns chunk_key, domain, context_header and content (text), era_year (integer) and score (double precision). Each channel contributes 1/(60 + one-based rank) for up to 80 candidates. Order by descending score then ascending chunk_key. Count clamps to 0–80, NULL defaults to 10.
+
 ## 3. Model/Corpus Registry
 
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-2` (768 dimensions). Provider availability unverified.
@@ -43,7 +45,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-8 Prove the chat and Render contract end to end
 - [ ] GSD-02
   - [x] TASK-9 Store dated 512d knowledge chunks safely
-  - [ ] TASK-10 Return ranked hybrid corpus matches
+  - [x] TASK-10 Return ranked hybrid corpus matches
   - [ ] TASK-11 Protect user facts and enforce the anonymous cap
   - [ ] TASK-12 Isolate episodes, relationships, feedback and failed writes
   - [ ] TASK-13 Keep the public corpus reachable without inference
@@ -98,6 +100,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-7 complete. Shared JSON and SSE pipeline. Backend pytest 135 passed, 10 warnings with shortened retry delays. Ruff, mypy and controlled Uvicorn smoke passed (first delta before completion, stable ID, metadata, JSON, health and calendar).
 - 2026-12-26 TASK-8 complete. GSD-01 passed. Backend pytest 146 passed, 10 warnings. Ruff, mypy and isolated Uvicorn smoke passed (health, calendar, full prose and retryable 503 on JSON and SSE). No stale model references.
 - 2026-12-26 TASK-9 complete. Migration replay, constraints, weighted GIN, cosine HNSW and anonymous access verified. Backend pytest 147 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (anonymous count 0).
+- 2026-12-26 TASK-10 complete. Hybrid RRF ranking, grants and scoped HNSW verified. Backend pytest 148 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (80 capped, 10 default).
 
 # Archive
 

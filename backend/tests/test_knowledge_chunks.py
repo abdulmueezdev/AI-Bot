@@ -62,6 +62,20 @@ def test_knowledge_chunks() -> None:
         END;
     END $$;
     """
+    output = run_sql(sql)
+    assert "hnsw.iterative_scan|relaxed_order" in output
+    assert "hnsw.ef_search|80" in output
+    assert "USING gin (search_vector)" in output
+    assert (
+        "USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='64')"
+        in output
+    )
+    assert "legacy|42" in output
+    assert "1|'judge':2B 'trial':1A" in output
+
+
+def run_sql(sql: str) -> str:
+    """Run a script on a fresh offline cluster and return psql rows."""
     result = subprocess.run(
         [
             "docker",
@@ -83,13 +97,38 @@ def test_knowledge_chunks() -> None:
         timeout=120,
     )
     assert result.returncode == 0, result.stderr
-    output = result.stdout
-    assert "hnsw.iterative_scan|relaxed_order" in output
-    assert "hnsw.ef_search|80" in output
-    assert "USING gin (search_vector)" in output
-    assert (
-        "USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='64')"
-        in output
-    )
-    assert "legacy|42" in output
-    assert "1|'judge':2B 'trial':1A" in output
+    return result.stdout
+
+
+def test_hybrid_search() -> None:
+    """Reverse lexical and cosine leaders and check their tied fusion."""
+    vector = "array_fill(1::real, ARRAY[512])::extensions.halfvec"
+    search = f"hybrid_search_kafka('court', {vector}"
+    output = run_sql(f"""
+        CREATE ROLE anon;
+        CREATE ROLE authenticated;
+        {MIGRATION.read_text()}
+        SET hnsw.iterative_scan = off;
+        SET hnsw.ef_search = 37;
+        SELECT count(*) FROM {search});
+        INSERT INTO knowledge_chunks VALUES
+            ('b', 'kafka_canon', 1911, NULL, 'court', DEFAULT, {vector}),
+            ('a', 'kafka_canon', 1911, 'court', 'trial', DEFAULT,
+             array_fill(1::real, ARRAY[256]) || array_fill(0::real, ARRAY[256])),
+            ('c', 'kafka_canon', 1911, NULL, 'trial', DEFAULT,
+             array_fill(-1::real, ARRAY[512]));
+        SET ROLE anon;
+        SELECT chunk_key, score FROM {search});
+        SELECT chunk_key FROM {search}, 1);
+        SELECT count(*) FROM {search}, -1);
+        SET ROLE authenticated;
+        SELECT chunk_key FROM hybrid_search_kafka('court', NULL);
+        SELECT proconfig FROM pg_proc WHERE proname = 'hybrid_search_kafka';
+        SHOW hnsw.iterative_scan;
+        SHOW hnsw.ef_search;
+    """).splitlines()
+    tied = 1 / 61 + 1 / 62
+    assert output[:8] == ["0", f"a|{tied}", f"b|{tied}", f"c|{1 / 63}", "a", "0", "a", "b"]
+    assert "hnsw.iterative_scan=relaxed_order" in output[8]
+    assert "hnsw.ef_search=80" in output[8]
+    assert output[9:] == ["off", "37"]

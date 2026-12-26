@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 17:18 UTC
-**Tasks Completed:** 9
-**Current Task:** TASK-9 Complete
+**Last Updated:** 2026-12-26 17:20 UTC
+**Tasks Completed:** 10
+**Current Task:** TASK-10 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-10 complete. Hybrid RRF ranking, grants and scoped HNSW verified. Backend pytest 148 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (80 capped, 10 default).
 
 - 2026-12-26 TASK-9 complete. Migration replay, constraints, weighted GIN, cosine HNSW and anonymous access verified. Backend pytest 147 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (anonymous count 0).
 
