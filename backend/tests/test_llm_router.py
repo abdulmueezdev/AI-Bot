@@ -1,4 +1,4 @@
-"""Exercise both chat providers without network access."""
+"""Exercise chat providers without network access."""
 
 import json
 from unittest.mock import patch
@@ -52,7 +52,9 @@ async def test_provider_order(first: int | str) -> None:
         {
             "groq_api_key": "primary",
             "openrouter_api_key": "fallback",
-            "gemini_api_key": "dummy",
+            "gemini_api_key": "",
+            "cloudflare_account_id": "",
+            "custom_lora_base_url": "",
             "supabase_url": "https://example.org",
             "supabase_key": "dummy",
         }
@@ -79,6 +81,7 @@ async def test_provider_order(first: int | str) -> None:
     assert requests[0].headers["authorization"] == "Bearer primary"
     assert json.loads(requests[0].content) == {
         "model": "qwen/qwen3.8-27b",
+        "reasoning_effort": "none",
         "messages": [
             {"role": "system", "content": "You are Alucard."},
             {"role": "user", "content": "Hello"},
@@ -97,6 +100,108 @@ async def test_provider_order(first: int | str) -> None:
         )
 
 
+def _chain() -> Settings:
+    """Use only fixture credentials across all five slots."""
+    return Settings.model_validate(
+        dict(
+            groq_api_key="primary",
+            gemini_api_key="studio",
+            cloudflare_account_id="account",
+            cloudflare_api_token="workers",
+            openrouter_api_key="fallback",
+            custom_lora_base_url="https://adapter.invalid/v1/",
+            custom_lora_api_key="adapter",
+            supabase_url="https://example.org",
+            supabase_key="dummy",
+        )
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("alternative", [False, True])
+async def test_full_chain(alternative: bool) -> None:
+    settings = _chain()
+    if alternative:
+        settings.google_model = "gemini-3.8-flash"
+        settings.cloudflare_model = "@cf/openai/gpt-oss-120b"
+        settings.custom_lora_api_key = ""
+        settings.custom_lora_model = "adapter-v2"
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) < 4:
+            return httpx.Response(429)
+        content = "<think>hidden</think>"
+        if len(requests) == 5:
+            content += "A <THOUGHT>private</THOUGHT>letter.<thinking>unfinished"
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": content,
+                            "reasoning": "private",
+                            "reasoning_content": "hidden",
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    with (
+        patch("app.llm_client.httpx.AsyncClient", return_value=client),
+        patch("app.llm_client.get_settings", return_value=settings),
+    ):
+        result = await generate(_make_prompt_result(), clone_id="alucard")
+    assert result.text == "A letter."
+    assert result.provider == "custom_lora"
+    assert [str(r.url) for r in requests] == [
+        base + "/chat/completions"
+        for base in [
+            "https://api.groq.com/openai/v1",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "https://api.cloudflare.com/client/v4/accounts/account/ai/v1",
+            "https://openrouter.ai/api/v1",
+            "https://adapter.invalid/v1",
+        ]
+    ]
+    assert [r.headers.get("authorization") for r in requests] == [
+        "Bearer primary",
+        "Bearer studio",
+        "Bearer workers",
+        "Bearer fallback",
+        None if alternative else "Bearer adapter",
+    ]
+    bodies = [json.loads(r.content) for r in requests]
+    assert [b["model"] for b in bodies] == [
+        settings.groq_model,
+        settings.google_model,
+        settings.cloudflare_model,
+        settings.openrouter_model,
+        settings.custom_lora_model,
+    ]
+    for body in bodies:
+        assert [
+            body[k]
+            for k in (
+                "temperature",
+                "top_p",
+                "presence_penalty",
+                "frequency_penalty",
+                "max_tokens",
+            )
+        ] == [0.85, 0.92, 0.25, 0.15, 512]
+    if alternative:
+        assert bodies[1]["reasoning_effort"] == "minimal"
+        assert "chat_template_kwargs" not in bodies[2]
+    else:
+        assert bodies[2]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert bodies[3]["reasoning"] == {"enabled": False, "exclude": True}
+
+
 def test_exhaustion() -> None:
     """Route actual provider exhaustion through the JSON endpoint."""
     attempts: list[str] = []
@@ -111,10 +216,11 @@ def test_exhaustion() -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(unavailable))
     with (
         patch("app.llm_client.httpx.AsyncClient", return_value=client),
+        patch("app.llm_client.get_settings", return_value=_chain()),
         patch("app.router.handle_chat", side_effect=chat),
     ):
         response = TestClient(app).post("/chat/alucard", json={"message": "Hello"})
     assert client.is_closed
-    assert len(attempts) == 2
+    assert len(attempts) == 5
     assert response.status_code == 503
     assert response.json() == {"detail": {"code": "llm_unavailable", "retryable": True}}

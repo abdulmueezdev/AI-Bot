@@ -18,7 +18,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 ## 3. Model/Corpus Registry
 
-- Settings defaults are Groq `qwen/qwen3.8-27b`, OpenRouter `google/gemma-4-26b-a4b-it:free` and `gemini-embedding-2` (768 dimensions). Provider availability unverified.
+- Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-2` (768 dimensions). Provider availability unverified.
 - Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
 
 ## 4. Colab CU Ledger
@@ -33,7 +33,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-2 Load the tracked Kafka clone on Render Free
   - [x] TASK-3 Let Kafka answer in natural untruncated prose
   - [x] TASK-4 Route by provider and preserve retryable failures
-  - [ ] TASK-5 Complete the ordered free provider chain
+  - [x] TASK-5 Complete the ordered free provider chain
   - [ ] TASK-6 Stream real provider deltas safely
   - [ ] TASK-7 Serve SSE alongside legacy JSON chat
   - [ ] TASK-8 Prove the chat and Render contract end to end
@@ -89,6 +89,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-2 complete. Render loads tracked Kafka config locally. Backend pytest 116 passed, 8 warnings with shortened retry delays. Ruff, mypy and isolated curl GET /health JSON passed.
 - 2026-12-26 TASK-3 complete. Kafka prose preserved through chat and memory. Backend pytest 119 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (200 complete prose, 422 sanitized blank).
 - 2026-12-26 TASK-4 complete. Explicit Groq and OpenRouter failover. Backend pytest 122 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 on exhaustion).
+- 2026-12-26 TASK-5 complete. Five-slot failover and thought filtering. Backend pytest 124 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 after five attempts).
 
 # Archive
 
