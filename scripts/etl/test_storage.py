@@ -1,6 +1,7 @@
 import json
 import subprocess
-from dataclasses import asdict
+from itertools import count
+from dataclasses import asdict, replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -9,7 +10,8 @@ import pytest
 from google import genai
 
 import storage
-from ingest_pre1924 import main
+from embedding import embed_documents
+from ingest_pre1924 import CLASSICAL, KAFKA, main, section_fixtures
 from test_embedding import Memory
 from test_ingest_pre1924 import fixture
 
@@ -72,28 +74,20 @@ def database():
         subprocess.run(["docker", "rm", "-f", container], check=True)
 
 
-def test_cli_recovery(
-    database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Lose the acknowledgment after PostgreSQL commits, then replay."""
-    source = fixture(tmp_path / "text", b"Reviewed body " * 300)
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps([asdict(source)]))
-    args = ["--manifest", str(manifest)]
+@pytest.fixture
+def offline(database, monkeypatch: pytest.MonkeyPatch):
+    """Route CLI writes to disposable SQL and advance a virtual quota clock."""
+    ticks = count(100000, 60)
+
+    def embed(*args):
+        return embed_documents(*args, clock=lambda: float(next(ticks)))
+
+    monkeypatch.setattr(storage, "embed_documents", embed)
     client = MagicMock()
     connect = MagicMock(return_value=client)
     monkeypatch.setattr(storage, "create_client", connect)
     for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY"):
         monkeypatch.setenv(name, "dummy")
-    assert main(["--dry-run", *args]) == 0
-    connect.assert_not_called()
-    assert (
-        database(
-            "SELECT has_function_privilege('anon','commit_knowledge(jsonb,bigint)','execute')"
-        )
-        == "f"
-    )
-
     state = Memory()
     monkeypatch.setattr(storage, "Checkpoint", lambda _: state)
     factory = genai.Client
@@ -124,6 +118,25 @@ def test_cli_recovery(
         return MagicMock(data=int(result))
 
     client.rpc.return_value.execute.side_effect = execute
+    return connect, client, state
+
+
+def test_cli_recovery(database, tmp_path: Path, offline) -> None:
+    """Lose the acknowledgment after PostgreSQL commits, then replay."""
+    source = fixture(tmp_path / "text", b"Reviewed body " * 300)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps([asdict(source)]))
+    args = ["--manifest", str(manifest)]
+    connect, client, state = offline
+    assert main(["--dry-run", *args]) == 0
+    connect.assert_not_called()
+    assert (
+        database(
+            "SELECT has_function_privilege('anon','commit_knowledge(jsonb,bigint)','execute')"
+        )
+        == "f"
+    )
+
     write = ["--resume", *args, "--row-bytes", "50000", "--index-bytes", "50000"]
     snapshot = "SELECT to_json(k) FROM knowledge_chunks k ORDER BY chunk_key"
     with pytest.raises(ConnectionError):
@@ -141,3 +154,97 @@ def test_cli_recovery(
     state.state.requests.clear()
     assert main(write) == 0
     assert database(snapshot) == first
+
+
+def test_fifty_documents(
+    database, offline, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Replay the same manifest across a lost acknowledgment and a full table."""
+    connect, client, state = offline
+    works = [
+        replace(
+            fixture(tmp_path / str(i), f"Reviewed body {i}".encode()),
+            source_id=str(i),
+            edition=f"Edition {i}",
+            domain=CLASSICAL if i % 2 else KAFKA,
+            era_year=1924,
+        )
+        for i in range(34)
+    ]
+    sections = list(section_fixtures())
+    sources = [*works, *sections, replace(works[0], source_id="late", era_year=1925)]
+    assert len(sources) == 50
+    manifest = tmp_path / "fifty.json"
+    manifest.write_text(json.dumps([asdict(source) for source in sources]))
+    args = ["--manifest", str(manifest)]
+    totals = dict(
+        accepted=46,
+        chunks=46,
+        skipped=4,
+        later_content=1,
+        invalid_section=1,
+        excluded=1,
+        unknown_topic=1,
+    )
+    for _ in range(2):
+        assert main(["--dry-run", *args]) == 0
+        assert json.loads(capsys.readouterr().out) == totals
+    connect.assert_not_called()
+
+    expected = {}
+    for source in [*works, *sections[:12]]:
+        header = (
+            f"[Source: {source.edition} | Section: {source.section or 'Full text'}"
+            f" | Era: {source.era_year} | Domain: {source.domain}]"
+        )
+        expected[header] = (
+            source.domain,
+            source.era_year,
+            Path(source.location).read_text().strip(),
+        )
+
+    write = ["--resume", *args, "--row-bytes", "50000", "--index-bytes", "50000"]
+    snapshot = "SELECT to_json(k) FROM knowledge_chunks k ORDER BY chunk_key"
+    with pytest.raises(ConnectionError):
+        main(write)
+    assert database("SELECT count(*) FROM knowledge_chunks") == "25"
+    assert not state.state.offsets
+    assert main(write) == 0
+    assert json.loads(capsys.readouterr().out) == dict(totals, confirmed=46, pending=0)
+    clean = database(snapshot)
+    rows = [json.loads(line) for line in clean.splitlines()]
+    assert len(rows) == len(expected) == 46
+    for row in rows:
+        assert set(row) == {
+            "chunk_key",
+            "content",
+            "context_header",
+            "domain",
+            "era_year",
+            "embedding",
+            "search_vector",
+        }
+        assert row["era_year"] <= 1924
+        assert len(json.loads(row["embedding"])) == 512
+        assert expected.pop(row["context_header"]) == (
+            row["domain"],
+            row["era_year"],
+            row["content"],
+        )
+
+    database("""
+        TRUNCATE knowledge_chunks;
+        INSERT INTO knowledge_chunks(chunk_key,domain,era_year,content,embedding)
+        SELECT 'seed-' || i, 'kafka_canon', 1911, 'seed',
+               array_fill(1::real, ARRAY[512])::extensions.halfvec
+        FROM generate_series(1,24975) i;
+    """)
+    state.state.offsets.clear()
+    assert main(write) == 2
+    assert json.loads(capsys.readouterr().out) == dict(totals, confirmed=25, pending=21)
+    assert database("SELECT count(*) FROM knowledge_chunks") == "25000"
+    database("DELETE FROM knowledge_chunks WHERE chunk_key LIKE 'seed-%'")
+    calls = client.rpc.call_count
+    assert main(write) == main(write) == 0
+    assert client.rpc.call_count == calls + 1
+    assert database(snapshot) == clean

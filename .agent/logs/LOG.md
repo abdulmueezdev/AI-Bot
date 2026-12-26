@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 17:52 UTC
-**Tasks Completed:** 19
-**Current Task:** TASK-19 Complete
+**Last Updated:** 2026-12-26 17:55 UTC
+**Tasks Completed:** 20
+**Current Task:** TASK-20 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-20 complete. GSD-03 CLI replay accepted 46 of 50 inputs across three layers. Identical rows after lost acknowledgment and 25,000-row pause. ETL pytest twice, each 25 passed, 1 warning. Backend pytest 151 passed, 10 warnings. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-19 complete. CLI replay after lost acknowledgment matched clean PostgreSQL rows. Dry-run isolation and capacity pause passed. Backend pytest 151 passed, 10 warnings. ETL pytest 24 passed, 1 warning. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
