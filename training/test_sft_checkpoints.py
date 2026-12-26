@@ -1,0 +1,150 @@
+"""Exercise the allocated session boundary without Colab or Hub access."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from training import sft_checkpoints as sft
+
+
+def save(path: Path, step: int) -> Path:
+    """Write a small simulated Trainer snapshot."""
+    folder = path / f"checkpoint-{step}"
+    folder.mkdir(parents=True)
+    for name in sft.REQUIRED:
+        (folder / name).write_bytes(b"state")
+    (folder / "trainer_state.json").write_text(json.dumps({"global_step": step}))
+    return folder
+
+
+@pytest.fixture
+def session(tmp_path, monkeypatch):
+    api = Mock()
+    api.model_info.return_value.private = True
+    api.snapshot_download.return_value = str(tmp_path / "hub")
+    trainer = Mock()
+    factory = Mock(return_value=trainer)
+    monkeypatch.setattr(sft, "build_trainer", factory)
+    monkeypatch.setattr(
+        sft, "import_module", lambda _: SimpleNamespace(TrainerCallback=SimpleNamespace)
+    )
+    args = dict(
+        gpu="NVIDIA L4",
+        used_cu=190,
+        planned_cu=10,
+        drive=Mock(),
+        runtime=Mock(),
+        api=api,
+    )
+
+    def run(**changes):
+        try:
+            return sft.run_sft(
+                {}, tmp_path / "drive", "owner/private", **(args | changes)
+            )
+        finally:
+            args["drive"].flush_and_unmount.assert_called_once()
+            args["runtime"].unassign.assert_called_once()
+
+    return run, args, factory
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        dict(gpu="T4"),
+        dict(used_cu=200),
+        dict(planned_cu=11),
+        dict(used_cu=float("nan")),
+        dict(planned_cu=0),
+    ],
+)
+def test_preflight(session, changes):
+    run, _, factory = session
+    with pytest.raises(ValueError):
+        run(**changes)
+    factory.assert_not_called()
+
+
+def test_public_destination(session):
+    run, args, factory = session
+    args["api"].model_info.return_value.private = False
+    with pytest.raises(ValueError, match="Private"):
+        run()
+    factory.assert_not_called()
+
+
+def test_fresh_and_failed_upload(session):
+    run, args, factory = session
+    trainer = factory.return_value
+    args["api"].upload_folder.side_effect = OSError("offline")
+
+    def train(resume_from_checkpoint):
+        assert resume_from_checkpoint is None
+        root = Path(factory.call_args.args[1])
+        save(root, 9)
+        trainer.add_callback.call_args.args[0].on_save(
+            None, SimpleNamespace(global_step=9), None
+        )
+
+    trainer.train.side_effect = train
+    with pytest.raises(OSError, match="offline"):
+        run()
+    root = Path(factory.call_args.args[1])
+    assert sft.recover(root, root / "empty") == root / "checkpoint-9"
+    assert sft.OPTIONS["save_only_model"] is False
+    assert sft.OPTIONS["save_total_limit"] == 2
+
+
+def test_resume_from_hub(session, tmp_path):
+    run, args, factory = session
+
+    def snapshot(repo_id, revision, allow_patterns):
+        prefix = allow_patterns[0].split("/checkpoint")[0]
+        drive = tmp_path / "drive" / prefix
+        hub = tmp_path / "hub"
+        for step in (1, 9, 10, 11):
+            path = save(hub / prefix if step == 10 else drive, step)
+            (path / sft.MARKER).write_text(json.dumps(sft.manifest(path)))
+        (path / "optimizer.pt").write_bytes(b"torn")
+        save(drive, 12)
+        return str(hub)
+
+    args["api"].snapshot_download.side_effect = snapshot
+    run()
+    root = Path(factory.call_args.args[1])
+    factory.return_value.train.assert_called_once_with(
+        resume_from_checkpoint=str(root / "checkpoint-10")
+    )
+    assert (root / "checkpoint-10/optimizer.pt").read_bytes() == b"state"
+    assert {p.name for p in root.glob("checkpoint-*")} == {
+        "checkpoint-9",
+        "checkpoint-10",
+    }
+
+
+@pytest.mark.parametrize("flush", [False, True])
+def test_training_failure(session, flush):
+    run, args, factory = session
+    factory.return_value.train.side_effect = RuntimeError("training")
+    if flush:
+        args["drive"].flush_and_unmount.side_effect = RuntimeError("flush")
+    with pytest.raises(RuntimeError, match="flush" if flush else "training"):
+        run()
+
+
+def test_changed_splits_start_separate_run(session, tmp_path):
+    run, args, factory = session
+    run()
+    first = Path(factory.call_args.args[1])
+    path = save(first, 5)
+    (path / sft.MARKER).write_text(json.dumps(sft.manifest(path)))
+    sft.run_sft({"train": []}, tmp_path / "drive", "owner/private", **args)
+    assert Path(factory.call_args.args[1]) != first
+    assert path.exists()
+    factory.return_value.train.assert_called_with(resume_from_checkpoint=None)
+    assert args["runtime"].unassign.call_count == 2
+    assert args["drive"].flush_and_unmount.call_count == 2

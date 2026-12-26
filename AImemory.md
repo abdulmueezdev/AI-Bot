@@ -59,6 +59,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Offline trainer targets unsloth/gemma-4-12b-it with 4-bit QLoRA, 2048-token packing and validation loss early stopping. CPU configuration smoke via python training/colab_sft_gemma4_12b.py --dry-run.
 
+- training.sft_checkpoints.run_sft requires mounted Drive, private Hub repo, L4 and supplied monthly used plus planned CU within 200. Recovery uses model, options and split fingerprints with file hashes.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -104,7 +106,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - [ ] GSD-06
   - [x] TASK-31 Build validated CPU-only SFT splits
   - [x] TASK-32 Mask prompt tokens in packed Gemma training
-  - [ ] TASK-33 Resume checkpoints and release Colab even on errors
+  - [x] TASK-33 Resume checkpoints and release Colab even on errors
   - [ ] TASK-34 Run the same guarded SFT path from Colab
   - [ ] TASK-35 Verify SFT recovery and masking without consuming credits
 - [ ] GSD-07
@@ -176,6 +178,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-31 complete. Built deterministic source-grouped CPU SFT splits with role, mix, provenance and hash validation. Training pytest 10 passed. CLI smoke passed (1200 train, 156 val, 144 test), py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-32 complete. Verified packed assistant-only masks and trainer setup with CPU doubles. Training pytest 14 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
+
+- 2026-12-27 TASK-33 complete. CPU doubles verified L4 and CU preflight, Drive/private Hub recovery and release on errors. Training pytest 25 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 
 # Archive
 
