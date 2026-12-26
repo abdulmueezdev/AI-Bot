@@ -7,6 +7,7 @@ through a fresh caller-scoped public-key client so RLS enforces ownership.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import math
@@ -23,6 +24,7 @@ from app.auth import (
     assert_subject_match,
     create_user_supabase_client,
 )
+from app.memory_extractor import MemoryExtractor
 
 logger = structlog.get_logger(__name__)
 
@@ -182,8 +184,37 @@ def score_episode(
 class MemoryManager:
     """Stateless coordinator for JWT-scoped private memory operations."""
 
+    def __init__(self) -> None:
+        self._extractor = MemoryExtractor()
+
+    @property
+    def pending_extraction_tasks(self) -> frozenset[asyncio.Task[None]]:
+        return self._extractor.pending_tasks
+
     def _user_client(self, auth: AuthenticatedUser) -> Client:
         return create_user_supabase_client(auth)
+
+    def schedule_extraction(
+        self,
+        clone_id: str,
+        session_id: str,
+        user_message: str,
+        assistant_response: str,
+        *,
+        auth: AuthenticatedUser | None = None,
+        message_id: str | None = None,
+        expected_user_id: str | None = None,
+    ) -> asyncio.Task[None] | None:
+        """Schedule non-blocking post-reply memory extraction for a verified subject."""
+        subject = assert_subject_match(auth, expected_user_id)
+        return self._extractor.schedule(
+            auth=subject,
+            clone_id=clone_id,
+            session_id=session_id,
+            user_message=user_message,
+            assistant_response=assistant_response,
+            message_id=message_id,
+        )
 
     async def store_interaction(
         self,
@@ -194,13 +225,17 @@ class MemoryManager:
         *,
         auth: AuthenticatedUser | None = None,
         expected_user_id: str | None = None,
+        message_id: str | None = None,
     ) -> None:
-        """Require a verified subject; extraction lands in TASK-27."""
-        subject = assert_subject_match(auth, expected_user_id)
-        logger.debug(
-            "interaction_verified",
+        """Schedule immediate non-blocking memory extraction without awaiting it."""
+        self.schedule_extraction(
             clone_id=clone_id,
-            user_id=subject.user_id,
+            session_id=session_id,
+            user_message=user_message,
+            assistant_response=assistant_response,
+            auth=auth,
+            expected_user_id=expected_user_id,
+            message_id=message_id,
         )
 
     async def get_session_context(

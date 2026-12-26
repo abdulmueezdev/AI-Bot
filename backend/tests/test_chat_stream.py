@@ -73,6 +73,7 @@ def test_chat_stream(memory: MagicMock, status: int) -> None:
             user_message="Hello",
             assistant_response="A\n\ndata: BČ",
             auth=auth_user,
+            message_id=first["message_id"],
         )
 
 

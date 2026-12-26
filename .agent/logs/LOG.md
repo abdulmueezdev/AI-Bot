@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:42 UTC
-**Tasks Completed:** 26
-**Current Task:** TASK-26 Complete
+**Last Updated:** 2026-12-26 18:43 UTC
+**Tasks Completed:** 27
+**Current Task:** TASK-27 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-27 complete. Added backend/app/memory_extractor.py (retained asyncio.create_task jobs, ADD/UPDATE/INVALIDATE/NOOP validation against owned active IDs, immediate valid_to updates, episode importance + reflection trigger, dedup by (user_id, message_id), cancellation-safe, 3 backoff retries 1s/2s/4s then single DLQ row) and wired message_id through orchestrator. Backend pytest 249 passed, 12 warnings. Ruff, mypy and offline smoke (invalidated=1, sleeps=[1.0,2.0,4.0], dlq=1) passed.
 
 - 2026-12-26 TASK-26 complete. Implemented request-local active facts, 30-day half-life decayed episode scoring (90-day TTL, bounded importance, cosine sim, deterministic ties) and copied relationship state JSONB in memory_manager.py. Backend pytest 244 passed, 4 warnings. Ruff, mypy and decay smoke (d0=0.20, d30=0.10, d60=0.05, d90=None) passed.
 

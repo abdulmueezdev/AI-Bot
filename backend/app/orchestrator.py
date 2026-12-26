@@ -44,6 +44,7 @@ class ChatResult:
         context_chunks_used: int,
         latency_ms: float,
         used_fallback_context: bool,
+        message_id: str = "",
     ) -> None:
         self.response = response
         self.clone_id = clone_id
@@ -53,6 +54,7 @@ class ChatResult:
         self.context_chunks_used = context_chunks_used
         self.latency_ms = latency_ms
         self.used_fallback_context = used_fallback_context
+        self.message_id = message_id
 
 
 @dataclass
@@ -65,7 +67,7 @@ class _Chat:
     auth: AuthenticatedUser | None
     memory_hits_count: int
 
-    async def store(self, text: str) -> None:
+    async def store(self, text: str, *, message_id: str) -> None:
         """Save only a completed authenticated turn."""
         if self.auth is None or self.memory is None:
             return
@@ -75,6 +77,7 @@ class _Chat:
             user_message=self.message,
             assistant_response=text,
             auth=self.auth,
+            message_id=message_id,
         )
 
 
@@ -205,7 +208,7 @@ async def stream_chat(
         async for delta in stream:
             parts.append(delta.text)
             yield ChatDelta(delta.text, chat.prompt.citations, chat.memory_hits_count, message_id)
-    await chat.store("".join(parts))
+    await chat.store("".join(parts), message_id=message_id)
 
 
 async def handle_chat(
@@ -220,11 +223,12 @@ async def handle_chat(
     chat = await _prepare(clone_id, message, session_id, auth=auth)
     session_id = chat.session_id
     prompt = chat.prompt
+    message_id = uuid.uuid4().hex
     log = logger.bind(clone_id=clone_id, session_id=session_id)
     llm_response: LLMResponse = await generate(
         prompt, clone_id=clone_id, session_id=session_id
     )
-    await chat.store(llm_response.text)
+    await chat.store(llm_response.text, message_id=message_id)
 
     # Step 12: Assemble result
     total_latency = (time.monotonic() - start_time) * 1000
@@ -249,4 +253,5 @@ async def handle_chat(
         context_chunks_used=prompt.context_chunks_used,
         latency_ms=round(total_latency, 1),
         used_fallback_context=prompt.used_fallback,
+        message_id=message_id,
     )
