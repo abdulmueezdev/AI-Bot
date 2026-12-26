@@ -55,6 +55,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Offline documents use gemini-embedding-001, RETRIEVAL_DOCUMENT, 512 dimensions, up to 25 per request at least 25 seconds apart. Reserve 30K estimated tokens per rolling minute and 1,000 attempts per rolling day.
 
+- CPU SFT CLI `python training/build_sft_dataset.py INPUT.jsonl NEW_DIR` accepts curated source_id, category and messages (optional system then user/assistant pairs). Outputs train/val/test JSONL with sha256 over trimmed turns. Sources and hashes are disjoint. Corpus mix is persona_dialogue 45%, letters 25%, diaries 15%, literary_qa 5%, character_llm_protective 10% (at least 150). Synthetic fixtures only.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -98,7 +100,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-30 Prove private recall and temporal safety over HTTP
 - [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
 - [ ] GSD-06
-  - [ ] TASK-31 Build validated CPU-only SFT splits
+  - [x] TASK-31 Build validated CPU-only SFT splits
   - [ ] TASK-32 Mask prompt tokens in packed Gemma training
   - [ ] TASK-33 Resume checkpoints and release Colab even on errors
   - [ ] TASK-34 Run the same guarded SFT path from Colab
@@ -168,6 +170,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-29 complete. Gathered temporal guard, public RAG+reranker, private memory and calendar concurrently via asyncio.gather; added reverse-priority prompt trimming preserving identity, temporal cue and query with exact surviving citations and memory_hits_used. Backend pytest 259 passed, 36 warnings. Ruff, mypy and parallel pipeline smoke (6 passed) passed.
 
 - 2026-12-26 TASK-30 complete. GSD-04 passed end-to-end over HTTP and isolated PostgreSQL RLS (migrations 001/002/005): RRF+CF reranker and 429 fallback, temporal safety, 30-day decay and 90-day TTL, immediate async INVALIDATE with 512d episode embed, two-user isolation, owner delete/feedback and stateless legacy chat. Backend pytest 261 passed, 36 warnings. Ruff, mypy (15 files) and isolated Uvicorn smoke passed.
+
+- 2026-12-27 TASK-31 complete. Built deterministic source-grouped CPU SFT splits with role, mix, provenance and hash validation. Training pytest 10 passed. CLI smoke passed (1200 train, 156 val, 144 test), py_compile, Ruff and mypy passed.
 
 # Archive
 

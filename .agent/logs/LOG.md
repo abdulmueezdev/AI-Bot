@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:49 UTC
-**Tasks Completed:** 30
-**Current Task:** TASK-30 Complete (GSD-04 Complete)
+**Last Updated:** 2026-12-27
+**Tasks Completed:** 31
+**Current Task:** TASK-31 Complete (GSD-06 in progress)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-27 TASK-31 complete. Built deterministic source-grouped CPU SFT splits with role, mix, provenance and hash validation. Training pytest 10 passed. CLI smoke passed (1200 train, 156 val, 144 test), py_compile, Ruff and mypy passed.
 
 - 2026-12-26 TASK-30 complete. GSD-04 passed. Added backend/tests/test_e2e_gsd04.py verifying HTTP JSON/SSE transports, real isolated PostgreSQL RLS (migrations 001/002/005), RRF+CF reranker & 429 fallback, post-June 1924 temporal guard, 30-day decay/90-day TTL, immediate async INVALIDATE + 512d episode embed, two-user isolation, owner delete/feedback and legacy compatibility. Backend pytest 261 passed, 36 warnings. Ruff, mypy (15 files) and Uvicorn smoke (health=200, calendar=200, memories=401, delete=401, feedback=401, session_end=401, bad_bearer=401, x_user_id=403, body_user_id=422) passed.
 
