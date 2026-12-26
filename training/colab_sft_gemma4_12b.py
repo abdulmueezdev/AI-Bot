@@ -114,6 +114,22 @@ def packed_labels(row: Row, masks: Masks) -> Row:
     return {"labels": expected}
 
 
+def attach_adapter(fast: Any, model: Any) -> Any:
+    """Configure language-only QLoRA for offline training."""
+    return fast.get_peft_model(
+        model,
+        r=16,
+        lora_alpha=32,
+        lora_dropout=0,
+        bias="none",
+        finetune_vision_layers=False,
+        finetune_language_layers=True,
+        finetune_attention_modules=True,
+        finetune_mlp_modules=True,
+        use_gradient_checkpointing="unsloth",
+    )
+
+
 def build_trainer(splits: dict[str, list[Row]], output_dir: str) -> Any:
     """Validate curated splits and construct a masked Colab trainer without starting it."""
     validate_splits(splits)
@@ -137,18 +153,7 @@ def build_trainer(splits: dict[str, list[Row]], output_dir: str) -> Any:
         )
         for name in ("train", "val")
     }
-    model = fast.get_peft_model(
-        model,
-        r=16,
-        lora_alpha=32,
-        lora_dropout=0,
-        bias="none",
-        finetune_vision_layers=False,
-        finetune_language_layers=True,
-        finetune_attention_modules=True,
-        finetune_mlp_modules=True,
-        use_gradient_checkpointing="unsloth",
-    )
+    model = attach_adapter(fast, model)
     trainer = trl.SFTTrainer(
         model=model,
         processing_class=tokenizer,

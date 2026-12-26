@@ -226,11 +226,25 @@ def prepare_batch(manifest: bytes) -> list[Example]:
         for (prompt, answer), ratings in labels.items()
         if len(ratings) == 1
     ]
+    return blend(votes, manifest)
+
+
+def blend(votes: list[Example], manifest: bytes) -> list[Example]:
+    """Apply vote floors and append the deterministic reviewed replay suffix."""
     positives = sum(v.label for v in votes)
     if positives < 50 or len(votes) - positives < 30:
         return []
     required = (3 * len(votes) + 6) // 7
     return votes + _anchors(manifest, required, {v.completion for v in votes})
+
+
+def serialize(examples: list[Example]) -> bytes:
+    """Encode the canonical weekly JSONL snapshot."""
+    return "".join(
+        json.dumps({"prompt": e.prompt, "completion": e.completion, "label": e.label})
+        + "\n"
+        for e in examples
+    ).encode()
 
 
 def publish_week(
@@ -252,11 +266,7 @@ def publish_week(
         return "skipped"
     if dry_run is not False:
         return "dry-run"
-    data = "".join(
-        json.dumps({"prompt": e.prompt, "completion": e.completion, "label": e.label})
-        + "\n"
-        for e in examples
-    ).encode()
+    data = serialize(examples)
     previous = logging.root.manager.disable
     logging.disable(logging.CRITICAL)
     try:

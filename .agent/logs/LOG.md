@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 43
-**Current Task:** TASK-43 Complete (GSD-08 in progress)
+**Tasks Completed:** 44
+**Current Task:** TASK-44 Complete (GSD-08 in progress)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-27 TASK-44 complete. Training pytest 85 passed. CPU API smoke passed with Presidio and 50/30 votes plus 35 anchors. Notebook shutdown verified on training and flush failures. Ruff, mypy and py_compile passed. No GPU run.
 
 - 2026-12-27 TASK-43 complete. Training pytest 78 passed. Isolated API smoke passed with zero dry-run writes and one private revision and issue on replay. Ruff, mypy and py_compile passed.
 

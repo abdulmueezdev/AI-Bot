@@ -115,6 +115,16 @@ def run_sft(
             runtime.unassign()
 
 
+def require_budget(gpu: str, used_cu: float, planned_cu: float) -> None:
+    """Reject non-L4 sessions and plans exceeding the monthly allowance."""
+    if gpu not in {"L4", "NVIDIA L4"} or not (
+        math.isfinite(used_cu)
+        and 0 <= used_cu < 200
+        and 0 < planned_cu <= 200 - used_cu
+    ):
+        raise ValueError("Requires L4 and available monthly CU")
+
+
 def train(
     splits: dict[str, list[Row]],
     drive_dir: Path,
@@ -126,12 +136,7 @@ def train(
     api: Any,
 ) -> Any:
     """Run inside the caller's guarded runtime, including checkpoint recovery."""
-    if gpu not in {"L4", "NVIDIA L4"} or not (
-        math.isfinite(used_cu)
-        and 0 <= used_cu < 200
-        and 0 < planned_cu <= 200 - used_cu
-    ):
-        raise ValueError("Requires L4 and available monthly CU")
+    require_budget(gpu, used_cu, planned_cu)
     info = api.model_info(repo_id)
     if info.private is not True:
         raise ValueError("Private model repository required")

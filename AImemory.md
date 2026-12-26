@@ -48,7 +48,11 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Offline publish_week defaults to dry run. Live mode uses HF_DATASET_REPO and HF_TOKEN for private data/YYYY-Www.jsonl (UTC ISO week, prompt/completion/label), then GITHUB_REPOSITORY and GITHUB_TOKEN for one review issue linking the main branch notebook. Serialize runs per week.
 
+- Offline KTO checks the private weekly revision against canonical scrubbed votes and the pinned MyDrive/kto/anchors.json replay suffix before training. Shared L4 and 200 CU monthly guard applies.
+
 ## 3. Model/Corpus Registry
+
+- Gemma 4 12B KTO adapters stay in unshared MyDrive/kto/candidates/YYYY-Www for FLOW-7 evaluation only. No promotion.
 
 - Kafka replay accepts only SHA-256 pinned human-authored JSON with source, prompt and completion per anchor. Synthetic tests only. No production manifest approved or pinned.
 
@@ -134,7 +138,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-41 Scrub feedback before it can leave the export job
   - [x] TASK-42 Enforce clean vote minimums and human replay
   - [x] TASK-43 Publish eligible sanitized batches privately and prepare the issue
-  - [ ] TASK-44 Train a KTO candidate offline with guaranteed shutdown
+  - [x] TASK-44 Train a KTO candidate offline with guaranteed shutdown
   - [ ] TASK-45 Schedule the weekly pipeline with minimal permissions
   - [ ] TASK-46 Verify the weekly privacy gate and full two-loop walkthrough
 
@@ -215,6 +219,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-42 complete. Training pytest 69 passed. Synthetic API smoke skipped 49/30 and blended 35 locked fixture anchors at 50/30. Ruff, mypy and py_compile passed.
 
 - 2026-12-27 TASK-43 complete. Training pytest 78 passed. Isolated API smoke passed with zero dry-run writes and one private revision and issue on replay. Ruff, mypy and py_compile passed.
+
+- 2026-12-27 TASK-44 complete. Training pytest 85 passed. CPU API smoke passed with Presidio and 50/30 votes plus 35 anchors. Notebook shutdown verified on training and flush failures. Ruff, mypy and py_compile passed. No GPU run.
 
 # Archive
 

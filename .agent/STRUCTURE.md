@@ -18,6 +18,6 @@ frontend/             Next.js client
 scripts/              Repository maintenance and smoke checks
   etl/                CPU source review, storage.py ingestion and README.md commands, embedding.py quota and resume, chunks.py windows and capacity, topics.json policy and dry-run fixtures
   office/             Document tools
-training/             CPU SFT builder, packed Gemma trainer, guarded Colab notebook and CLI, checkpoint recovery and CPU regression tests, offline Presidio feedback export, private weekly dataset publication and issue notification
+training/             CPU SFT builder, packed Gemma trainer, guarded Colab notebook and CLI, checkpoint recovery and CPU regression tests, offline Presidio feedback export, private weekly dataset publication and issue notification, guarded offline KTO notebook and adapter training
 scratch/              Document generation experiments
 ```
