@@ -1,6 +1,5 @@
-"""Offline source review. Run with --dry-run, optionally adding --fixtures."""
+"""Review local sources or resume a reviewed CPU ingestion run."""
 
-import argparse
 import json
 import re
 import sys
@@ -11,7 +10,8 @@ from hashlib import sha256
 from pathlib import Path
 
 import httpx
-from chunks import chunks
+from chunks import chunks, storage_bytes
+from storage import arguments, ingest
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND))
@@ -258,13 +258,13 @@ def section_fixtures() -> Iterable[Source]:
     yield replace(sample, source_id="unknown", topics=("Politics",))
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dry-run", action="store_true", required=True)
-    parser.add_argument("--fixtures", action="store_true")
-    args = parser.parse_args()
+def main(argv: list[str] | None = None) -> int:
+    """Print aggregate review and progress counts. Exit 2 for pending rows."""
+    args = arguments(argv, __doc__)
     candidates = [*CATALOG, *clone_sources(CLONE)]
-    if args.fixtures:
+    if args.manifest:
+        candidates = [Source(**item) for item in json.loads(args.manifest.read_text())]
+    elif args.fixtures:
         candidates = [
             Source(
                 "sample",
@@ -280,5 +280,15 @@ if __name__ == "__main__":
             *section_fixtures(),
         ]
     reviewed, counts = select(candidates)
-    counts["chunks"] = sum(1 for source, text in reviewed for _ in chunks(source, text))
+    rows = [row for source, text in reviewed for row in chunks(source, text)]
+    counts["skipped"] = len(candidates) - len(reviewed)
+    counts["chunks"] = len(rows)
+    if args.resume and rows:
+        counts["confirmed"] = ingest(rows, storage_bytes(args.row_bytes, args.index_bytes))
+        counts["pending"] = len(rows) - counts["confirmed"]
     print(json.dumps(counts, sort_keys=True))
+    return 2 if counts["pending"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

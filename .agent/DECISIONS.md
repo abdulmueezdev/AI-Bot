@@ -18,3 +18,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [x] low | TASK-15 | Pin reviewed edition bytes separately from stable source IDs — a changed translation needs fresh review even at the same URL (alternative: trust URL alone).
 - [x] low | TASK-17 | Require caller-supplied table and index growth below 200,000,000 total bytes to avoid undercounting storage (alternative: estimate from source files).
 - [x] low | TASK-18 | Reserve UTF-8 byte estimates plus overhead and count attempts for a rolling day to avoid tokenizer and reset-time assumptions (alternative: local token counts and calendar days).
+- [ ] low | TASK-19 | Serialize batch capacity checks and stable-key writes in one service-role RPC — concurrent clients can race between separate reads and writes (alternative: client-side capacity check).

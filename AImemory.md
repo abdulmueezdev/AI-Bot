@@ -30,7 +30,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - GitHub Actions uses SUPABASE_URL and SUPABASE_ANON_KEY secrets at `0 12 */4 * *` UTC for HEAD /rest/v1/knowledge_chunks?select=chunk_key&limit=1 with Prefer count=exact. Only 2xx succeeds.
 
-- Migration 003 creates the RLS etl_checkpoint singleton. Only service_role receives read and column update grants. Revision checks protect shared request reservations and confirmed offsets keyed by ordered chunk digest. Replay requires an idempotent sink.
+- Migration 003 creates the RLS etl_checkpoint singleton. Only service_role receives read and column update grants. Revision checks protect shared request reservations and confirmed offsets keyed by ordered chunk digest. Migration 004 provides service_role RPC public.commit_knowledge(batch jsonb, growth bigint) for 1–25 stable-key upserts. Returns written count or zero on projected capacity pause. Growth covers batch row, checkpoint and index bytes.
 
 ## 3. Model/Corpus Registry
 
@@ -73,7 +73,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-16 Restrict encyclopedia ingestion by topic and era
   - [x] TASK-17 Produce deterministic chunks within both capacity limits
   - [x] TASK-18 Resume rate-limited Gemini document embedding
-  - [ ] TASK-19 Commit and resume CPU ingestion without duplicates
+  - [x] TASK-19 Commit and resume CPU ingestion without duplicates
   - [ ] TASK-20 Replay fifty documents through the dry run
 - [ ] GSD-04
   - [ ] TASK-21 Embed queries and episodes without awaiting a generator
@@ -134,6 +134,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-17 complete. Verified chunk headers, overlap, tails and resumed row and byte limits. ETL pytest 19 passed. Backend pytest 150 passed, 10 warnings. Ruff, mypy, py_compile, 13-chunk fixture CLI and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-18 complete. Verified Gemini SDK with mock transport, quota pauses, confirmed resume and disposable SQL replay and grants. Backend pytest 151 passed, 10 warnings. ETL pytest 23 passed, 1 warning. Ruff, mypy, py_compile, fixture CLI and isolated Uvicorn health smoke passed.
+
+- 2026-12-26 TASK-19 complete. CLI replay after lost acknowledgment matched clean PostgreSQL rows. Dry-run isolation and capacity pause passed. Backend pytest 151 passed, 10 warnings. ETL pytest 24 passed, 1 warning. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 # Archive
 
