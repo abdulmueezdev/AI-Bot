@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 17:41 UTC
-**Tasks Completed:** 16
-**Current Task:** TASK-16 Complete
+**Last Updated:** 2026-12-26 17:44 UTC
+**Tasks Completed:** 17
+**Current Task:** TASK-17 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-17 complete. Verified chunk headers, overlap, tails and resumed row and byte limits. ETL pytest 19 passed. Backend pytest 150 passed, 10 warnings. Ruff, mypy, py_compile, 13-chunk fixture CLI and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-16 complete. Dry run accepted 12 Britannica sections across both editions and one Kafka fixture. Excluded, missing and unknown metadata cases rejected. Backend pytest 150 passed, 10 warnings. ETL pytest 8 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 

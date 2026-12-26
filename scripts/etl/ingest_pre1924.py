@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import httpx
+from chunks import chunks
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND))
@@ -278,4 +279,6 @@ if __name__ == "__main__":
             ),
             *section_fixtures(),
         ]
-    print(json.dumps(select(candidates)[1], sort_keys=True))
+    reviewed, counts = select(candidates)
+    counts["chunks"] = sum(1 for source, text in reviewed for _ in chunks(source, text))
+    print(json.dumps(counts, sort_keys=True))

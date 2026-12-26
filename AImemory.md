@@ -39,6 +39,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Layer C uses one reviewed section per Source with exact topics from scripts/etl/topics.json. britannica11/eb1911 and Britannica 12th supplement require publication years 1911 and 1922 respectively. Only synthetic sections verified.
 
+- ETL keys hash the source ID, section and zero-based ordinal. Headers use the reviewed edition and default to Full text for unsectioned works. Capacity reservations require supplied row and index bytes, including projected growth.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -65,7 +67,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - [ ] GSD-03
   - [x] TASK-15 Select verified Kafka and classical sources
   - [x] TASK-16 Restrict encyclopedia ingestion by topic and era
-  - [ ] TASK-17 Produce deterministic chunks within both capacity limits
+  - [x] TASK-17 Produce deterministic chunks within both capacity limits
   - [ ] TASK-18 Resume rate-limited Gemini document embedding
   - [ ] TASK-19 Commit and resume CPU ingestion without duplicates
   - [ ] TASK-20 Replay fifty documents through the dry run
@@ -124,6 +126,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-15 complete. Source review CLI accepted 1 fixture and withheld 25 unverified candidates. Backend pytest 150 passed, 10 warnings. ETL pytest 6 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-16 complete. Dry run accepted 12 Britannica sections across both editions and one Kafka fixture. Excluded, missing and unknown metadata cases rejected. Backend pytest 150 passed, 10 warnings. ETL pytest 8 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
+
+- 2026-12-26 TASK-17 complete. Verified chunk headers, overlap, tails and resumed row and byte limits. ETL pytest 19 passed. Backend pytest 150 passed, 10 warnings. Ruff, mypy, py_compile, 13-chunk fixture CLI and isolated Uvicorn health smoke passed.
 
 # Archive
 

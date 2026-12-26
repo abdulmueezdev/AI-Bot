@@ -15,7 +15,7 @@ frontend/             Next.js client
   hooks/              React hooks
   lib/                Shared client utilities
 scripts/              Repository maintenance and smoke checks
-  etl/                CPU source review, topics.json policy and dry-run fixtures
+  etl/                CPU source review, chunks.py windows and capacity, topics.json policy and dry-run fixtures
   office/             Document tools
 scratch/              Document generation experiments
 ```
