@@ -8,16 +8,21 @@ Endpoints:
 
 from __future__ import annotations
 
+import json
 import uuid
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import aclosing, contextmanager
+from dataclasses import asdict
 
 import structlog
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.ingest import ingest_clone_data
 from app.llm_client import LLMRequestError, LLMUnavailableError
-from app.orchestrator import handle_chat
+from app.orchestrator import ChatDelta, handle_chat, stream_chat
 from app.safety import validate_clone_id
 from app.vector_store import get_collection_count
 
@@ -100,7 +105,7 @@ async def chat_endpoint(clone_id: str, request: ChatRequest) -> ChatResponse:
     log = logger.bind(clone_id=clone_id, session_id=session_id)
     log.info("chat_request_received", message_length=len(request.message))
 
-    try:
+    with _chat_errors():
         result = await handle_chat(
             clone_id=clone_id,
             message=request.message,
@@ -116,22 +121,58 @@ async def chat_endpoint(clone_id: str, request: ChatRequest) -> ChatResponse:
             latency_ms=result.latency_ms,
         )
 
+
+@contextmanager
+def _chat_errors() -> Iterator[None]:
+    """Map failures before either response starts."""
+    try:
+        yield
     except LLMRequestError:
         raise HTTPException(status_code=422, detail="Invalid generation request.") from None
     except LLMUnavailableError:
-        log.error("llm_unavailable")
+        logger.error("llm_unavailable")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"code": "llm_unavailable", "retryable": True},
         )
     except HTTPException:
         raise  # Re-raise HTTP exceptions (e.g., 404 from validate_clone_id)
-    except Exception as exc:
-        log.error("chat_unexpected_error", error=str(exc), exc_info=True)
+    except Exception:
+        logger.error("chat_unexpected_error")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred. The machinery has failed.",
         )
+
+
+async def _events(
+    first: ChatDelta, stream: AsyncGenerator[ChatDelta, None]
+) -> AsyncGenerator[str, None]:
+    """Frame visible text as JSON so embedded newlines cannot inject events."""
+    async with aclosing(stream):
+        try:
+            yield f"data: {json.dumps(asdict(first))}\n\n"
+            async for delta in stream:
+                yield f"data: {json.dumps(asdict(delta))}\n\n"
+        except Exception:
+            logger.error("chat_stream_interrupted")
+            error = {"code": "stream_interrupted", "message_id": first.message_id}
+            yield f"event: error\ndata: {json.dumps(error)}\n\n"
+            return
+        yield "data: [DONE]\n\n"
+
+
+@router.post("/api/chat/stream/{clone_id}", response_class=StreamingResponse)
+async def stream_endpoint(clone_id: str, request: ChatRequest) -> StreamingResponse:
+    """Wait for the first visible delta before committing HTTP 200."""
+    stream = stream_chat(clone_id, request.message, request.session_id)
+    with _chat_errors():
+        first = await anext(stream)
+    return StreamingResponse(
+        _events(first, stream),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post(

@@ -103,6 +103,7 @@ class PromptResult:
     total_tokens: int
     context_chunks_used: int
     used_fallback: bool = False
+    citations: tuple[str, ...] = ()
 
 
 @dataclass
@@ -327,6 +328,7 @@ def build_prompt(
     breakdown.dialectic = count_tokens(dialectic_block)
 
     # ── Block 6: Knowledge ─────────────────────────────────────────────
+    sources: list[str] = []
     if below_threshold or not retrieval_results:
         knowledge_section = ""
         context_chunks_used = 0
@@ -355,6 +357,9 @@ def build_prompt(
                 continue
 
             context_parts.append(chunk_text)
+            source = result.metadata.get("source_file")
+            if isinstance(source, str) and source and source not in sources:
+                sources.append(source)
             context_tokens_used += chunk_tokens
             context_chunks_used += 1
 
@@ -466,5 +471,6 @@ def build_prompt(
         user_prompt=user_prompt,
         total_tokens=total,
         context_chunks_used=context_chunks_used,
+        citations=tuple(name for name in sources if f"[Source: {name}]" in knowledge_section),
         used_fallback=used_fallback,
     )

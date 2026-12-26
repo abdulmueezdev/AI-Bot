@@ -9,16 +9,19 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from dataclasses import dataclass
 
 import structlog
 from fastapi import HTTPException
 
 from app.config import get_settings
 from app.embedder import embed_query
-from app.llm_client import LLMResponse, generate
-from app.memory_manager import get_memory_manager
+from app.llm_client import LLMResponse, generate, generate_stream
+from app.memory_manager import MemoryManager, get_memory_manager
 from app.calendar_sync import get_calendar_sync
-from app.prompt_builder import build_prompt, detect_calendar_query
+from app.prompt_builder import PromptResult, build_prompt, detect_calendar_query
 from app.safety import sanitize_input, validate_clone_id
 from app.vector_store import query as vector_query
 
@@ -50,30 +53,28 @@ class ChatResult:
         self.used_fallback_context = used_fallback_context
 
 
-async def handle_chat(
-    clone_id: str,
-    message: str,
-    session_id: str | None = None,
-) -> ChatResult:
-    """Execute the full RAG pipeline for a chat message.
+@dataclass
+class _Chat:
+    clone_id: str
+    session_id: str
+    message: str
+    prompt: PromptResult
+    memory: MemoryManager
+    memory_hits_count: int
 
-    Integrates memory manager (short-term + episodic), calendar sync,
-    and the hardened prompt builder for complete context assembly.
+    async def store(self, text: str) -> None:
+        """Save only a completed turn."""
+        await self.memory.store_interaction(
+            clone_id=self.clone_id,
+            session_id=self.session_id,
+            user_message=self.message,
+            assistant_response=text,
+        )
 
-    Args:
-        clone_id: The clone to interact with.
-        message: The user's message.
-        session_id: Optional session ID (generated if not provided).
 
-    Returns:
-        ChatResult with the response and metadata.
-
-    Raises:
-        HTTPException: If the clone is invalid or sanitization leaves no message.
-        LLMUnavailableError: If all LLM providers fail.
-    """
+async def _prepare(clone_id: str, message: str, session_id: str | None) -> _Chat:
+    """Validate the request and assemble context for either transport."""
     settings = get_settings()
-    start_time = time.monotonic()
 
     # Generate session ID if not provided
     if not session_id:
@@ -142,20 +143,48 @@ async def handle_chat(
         inject_calendar=inject_calendar,
     )
 
-    # Step 10: Call LLM
-    llm_response: LLMResponse = await generate(
-        prompt,
-        clone_id=clone_id,
-        session_id=session_id,
+    return _Chat(
+        clone_id, session_id, cleaned_message, prompt, mm,
+        len(episodic_summaries or []) + len(entity_context or []),
     )
 
-    # Step 11: Store interaction in short-term memory
-    await mm.store_interaction(
-        clone_id=clone_id,
-        session_id=session_id,
-        user_message=cleaned_message,
-        assistant_response=llm_response.text,
+
+@dataclass(frozen=True)
+class ChatDelta:
+    token: str
+    citations: tuple[str, ...]
+    memory_hits_count: int
+    message_id: str
+
+
+async def stream_chat(
+    clone_id: str, message: str, session_id: str | None = None
+) -> AsyncGenerator[ChatDelta, None]:
+    """Stream one turn and commit memory only after upstream completion."""
+    chat = await _prepare(clone_id, message, session_id)
+    message_id = uuid.uuid4().hex
+    parts: list[str] = []
+    stream = generate_stream(chat.prompt, clone_id=clone_id, session_id=chat.session_id)
+    async with aclosing(stream):
+        async for delta in stream:
+            parts.append(delta.text)
+            yield ChatDelta(delta.text, chat.prompt.citations, chat.memory_hits_count, message_id)
+    await chat.store("".join(parts))
+
+
+async def handle_chat(
+    clone_id: str, message: str, session_id: str | None = None
+) -> ChatResult:
+    """Generate one JSON reply and record the completed turn."""
+    start_time = time.monotonic()
+    chat = await _prepare(clone_id, message, session_id)
+    session_id = chat.session_id
+    prompt = chat.prompt
+    log = logger.bind(clone_id=clone_id, session_id=session_id)
+    llm_response: LLMResponse = await generate(
+        prompt, clone_id=clone_id, session_id=session_id
     )
+    await chat.store(llm_response.text)
 
     # Step 12: Assemble result
     total_latency = (time.monotonic() - start_time) * 1000

@@ -13,6 +13,9 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Render Free uses `rootDir: backend` and `CLONE_DATA_DIR=./clones` for `backend/clones/alucard/config.yaml`.
 - `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Input blank after sanitization returns HTTP 422. Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number). Provider validation failures return 422. Exhaustion returns HTTP 503 with `{"detail":{"code":"llm_unavailable","retryable":true}}`.
+- Both chat routes take `Content-Type: application/json`, for example `{"message":"Hello","session_id":"s"}`. Unknown clones return 404. Request validation and sanitized blank input return 422. Provider rejection returns 422 with `{"detail":"Invalid generation request."}`. Before the first delta, SSE uses the same HTTP errors as JSON, including the retryable 503 above.
+- `POST /api/chat/stream/{clone_id}` returns HTTP 200 `text/event-stream`. Each visible delta is one UTF-8 frame, for example `data: {"token":"Hello","citations":["book.md"],"memory_hits_count":1,"message_id":"0123456789abcdef0123456789abcdef"}\n\n`. Concatenate decoded tokens in order. The UUID hex ID stays fixed per reply. Citations list distinct source filenames in prompt order. The integer counts retrieved episodes and entities before prompt limits, excluding session history.
+- Success ends with `data: [DONE]\n\n`. After output, failure ends with `event: error\ndata: {"code":"stream_interrupted","message_id":"0123456789abcdef0123456789abcdef"}\n\n` without replay or a success marker. EOF without a terminal frame indicates interruption.
 - `GET /health` returns status and version (strings) and clones (clone ID to integer document count). A failed count can return zero.
 - `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
 
@@ -35,7 +38,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-4 Route by provider and preserve retryable failures
   - [x] TASK-5 Complete the ordered free provider chain
   - [x] TASK-6 Stream real provider deltas safely
-  - [ ] TASK-7 Serve SSE alongside legacy JSON chat
+  - [x] TASK-7 Serve SSE alongside legacy JSON chat
   - [ ] TASK-8 Prove the chat and Render contract end to end
 - [ ] GSD-02
   - [ ] TASK-9 Store dated 512d knowledge chunks safely
@@ -91,6 +94,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-4 complete. Explicit Groq and OpenRouter failover. Backend pytest 122 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 on exhaustion).
 - 2026-12-26 TASK-5 complete. Five-slot failover and thought filtering. Backend pytest 124 passed, 10 warnings with shortened retry delays. Ruff, mypy and fixture POST /chat/alucard smoke passed (retryable 503 after five attempts).
 - 2026-12-26 TASK-6 complete. Provider deltas stream with thought filtering and failover before visible output only. Backend pytest 130 passed, 10 warnings with shortened retry delays. Ruff, mypy and offline CLI smoke passed (two visible deltas, clean closure).
+- 2026-12-26 TASK-7 complete. Shared JSON and SSE pipeline. Backend pytest 135 passed, 10 warnings with shortened retry delays. Ruff, mypy and controlled Uvicorn smoke passed (first delta before completion, stable ID, metadata, JSON, health and calendar).
 
 # Archive
 
