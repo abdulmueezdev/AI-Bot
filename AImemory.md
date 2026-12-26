@@ -35,6 +35,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-2` (768 dimensions). Provider availability unverified.
 - Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
 
+- Layer A/B candidates in scripts/etl/ingest_pre1924.py require edition rights, attribution, content era and reviewed byte digest. No production bytes approved. Synthetic fixture only.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -59,7 +61,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-13 Keep the public corpus reachable without inference
   - [x] TASK-14 Verify the full storage contract under real policies
 - [ ] GSD-03
-  - [ ] TASK-15 Select verified Kafka and classical sources
+  - [x] TASK-15 Select verified Kafka and classical sources
   - [ ] TASK-16 Restrict encyclopedia ingestion by topic and era
   - [ ] TASK-17 Produce deterministic chunks within both capacity limits
   - [ ] TASK-18 Resume rate-limited Gemini document embedding
@@ -116,6 +118,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-13 complete. Backend pytest 150 passed, 10 warnings. Ruff and mypy passed. Local workflow CLI smoke passed with migrated anonymous counts (empty and populated), 206 success and 302/401/503 failure. No chat or inference calls.
 
 - 2026-12-26 TASK-14 complete. Both migrations replayed without row changes across six tables. RPC, RLS, cap, grants and keepalive passed. Backend pytest 150 passed, 10 warnings, 0 skipped. Ruff, mypy and disposable psql smoke passed.
+
+- 2026-12-26 TASK-15 complete. Source review CLI accepted 1 fixture and withheld 25 unverified candidates. Backend pytest 150 passed, 10 warnings. ETL pytest 6 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 # Archive
 

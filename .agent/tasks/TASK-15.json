@@ -1,0 +1,62 @@
+{
+  "id": "TASK-15",
+  "title": "Select verified Kafka and classical sources",
+  "category": "feature",
+  "milestone": "GSD-03",
+  "flows": [
+    "FLOW-3"
+  ],
+  "dependencies": [
+    "TASK-14"
+  ],
+  "description": "Create scripts/etl/ingest_pre1924.py CPU dry-run entry and reviewed manifest for every Layer A and B candidate in GSD-03. Reuse existing clean clone data and metadata parsing. Track edition, attribution, rights evidence, content era and stable source identity separately.",
+  "acceptanceCriteria": [
+    "Test local and remote fixture ingestion, duplicate records, bad encodings, empty input and unverified editions. Reject later content, including when a later translation lacks verified provenance. Print reason counts only.",
+    "1. Preserve existing `POST /chat/{clone_id}` backward compatibility, `GET /health`, `GET /calendar/status/{persona_id}`, `backend/.env.example` env var names, and Render Free deployment (`render.yaml`).",
+    "2. STRICT $0 / ZERO-CARD CLOUD RULE: No local ML models in runtime (no Ollama/GGUF/local PyTorch in FastAPI), no Modal/Fireworks paid tiers, no Supabase Pro assumptions.",
+    "3. TWO-LOOP RULE: NEVER implement live online weight updates during user chat. Per-user memory lives strictly in Supabase RLS tables; weight updates run weekly offline on Colab L4 via Presidio-scrubbed KTO + >=30% human anchor replay.",
+    "4. MULTI-TENANT RLS RULE: NEVER weaken `user_id = auth.uid()` RLS policies on user memory, episodes, or feedback tables.",
+    "5. Do NOT touch `frontend/` UI styling or React chat components (reserved for Antigravity 2.0 in GSD-05), EXCEPT fixing `frontend/app/api/keepalive/route.ts` if needed—actually leave ALL `frontend/` files untouched for GSD-05.",
+    "**Gate:** `pytest` passes for router 429 failover, zero canned fallback replies, non-truncated prose, SSE streaming schema, and Render clone path resolution.",
+    "**Gate:** SQL lint/syntax check + pytest migration/RLS unit tests pass; contracts documented in `/AImemory.md`.",
+    "**Gate:** Dry-run pytest on 50 sample docs validates chunk schema, `era_year <= 1924`, 512d vector length, 25k cap guard, and idempotent upsert.",
+    "**Gate:** Pytest integration suite passes for RRF+CF reranker, fixed year regex (`1925`–`2099` + July 1924 caught, `1924`/`1911` allowed), 30-day decay math, immediate async `INVALIDATE` setting `valid_to`, zero `TypeError`, and strict user isolation.",
+    "**Gate:** `py_compile` + pytest validate dataset split schema, masking delimiters, and `finally: runtime.unassign()` guard.",
+    "**Gate:** Dry-run executes cleanly and emits a valid CTO scorecard JSON.",
+    "**Gate:** Pytest proves 100% Presidio PII redaction (names/emails/phones), minimum vote gate skip behavior, `>=30%` anchor floor, and `finally: runtime.unassign()` presence."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Check scope and prerequisites",
+      "details": "Check GSD-03 in the PRD, the associated ledger rows and existing tests via Graphify. Read AImemory.md before edits.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Deliver this slice",
+      "details": "Create scripts/etl/ingest_pre1924.py CPU dry-run entry and reviewed manifest for every Layer A and B candidate in GSD-03. Reuse existing clean clone data and metadata parsing. Track edition, attribution, rights evidence, content era and stable source identity separately.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Verify the commit",
+      "details": "Test local and remote fixture ingestion, duplicate records, bad encodings, empty input and unverified editions. Reject later content, including when a later translation lacks verified provenance. Print reason counts only.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Sync and commit",
+      "details": "The full GSD-03 gate closes at TASK-20. Apply the completion protocol in .agent/PROMPT.md for TASK-15 only.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-2",
+    "P-5"
+  ],
+  "technicalNotes": [
+    "The full GSD-03 gate closes at TASK-20.",
+    "Criterion 1 is the commit gate. Criteria 2–6 always apply. Criteria 7–13 are the verbatim milestone exits in PRD order. Preserve previously passed gates."
+  ]
+}

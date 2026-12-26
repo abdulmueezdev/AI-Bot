@@ -1,0 +1,4 @@
+=== METADATA ===
+era_year: 1922
+=== END METADATA ===
+A clerk counts three envelopes.

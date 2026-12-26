@@ -18,6 +18,7 @@ import structlog
 import tiktoken
 
 from app.config import get_settings
+from app.corpus_text import eligible_text, metadata_header
 from app.embedder import embed_texts
 from app.vector_store import add_documents, delete_collection, delete_file_chunks
 
@@ -86,21 +87,7 @@ def parse_metadata_header(file_path: Path) -> dict[str, Any] | None:
     except Exception:
         return None
 
-    start_idx = content.find("=== METADATA ===")
-    if start_idx == -1:
-        return None
-
-    end_idx = content.find("=== END METADATA ===", start_idx)
-    if end_idx == -1:
-        return None
-
-    meta_block = content[start_idx + len("=== METADATA ===") : end_idx].strip()
-    metadata = {}
-    for line in meta_block.split("\n"):
-        if ":" in line:
-            k, v = line.split(":", 1)
-            metadata[k.strip()] = v.strip()
-    return metadata
+    return metadata_header(content)
 
 
 def _chunk_text_tiktoken(
@@ -205,12 +192,7 @@ async def ingest_clone_data(
     if file_name:
         data_files = [f for f in data_files if f.name == file_name]
 
-    quarantine_keywords = ["metamorphosis", "trial", "letter", "diaries", "parables", "biography", "short_stories"]
-    data_files = [
-        f for f in data_files 
-        if f.suffix.lower() in ['.txt', '.md']
-        and (f.name.startswith("kafka-reads-") or not any(q in f.name.lower() for q in quarantine_keywords))
-    ]
+    data_files = [f for f in data_files if eligible_text(f)]
 
     # Sort files to ensure deterministic resumption
     data_files.sort(key=lambda p: p.name)

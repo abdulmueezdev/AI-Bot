@@ -15,6 +15,7 @@ frontend/             Next.js client
   hooks/              React hooks
   lib/                Shared client utilities
 scripts/              Repository maintenance and smoke checks
+  etl/                CPU source review and dry-run fixtures
   office/             Document tools
 scratch/              Document generation experiments
 ```
