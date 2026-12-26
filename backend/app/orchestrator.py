@@ -22,6 +22,7 @@ from app.config import get_settings
 from app.embedder import embed_query
 from app.llm_client import LLMResponse, generate, generate_stream
 from app.memory_manager import MemoryManager, get_memory_manager
+from app.owner_service import record_completed_message
 from app.prompt_builder import PromptResult, build_prompt, detect_calendar_query
 from app.reranker import rerank_passages
 from app.safety import sanitize_input, validate_clone_id
@@ -71,6 +72,13 @@ class _Chat:
         """Save only a completed authenticated turn."""
         if self.auth is None or self.memory is None:
             return
+        record_completed_message(
+            auth=self.auth,
+            message_id=message_id,
+            clone_id=self.clone_id,
+            prompt_snapshot=self.message,
+            response_snapshot=text,
+        )
         await self.memory.store_interaction(
             clone_id=self.clone_id,
             session_id=self.session_id,

@@ -4,7 +4,7 @@
 .github/workflows/    CI and scheduled Supabase corpus count
 backend/              FastAPI service
   app/                Chat, retrieval, memory and ingestion
-    routers/          Calendar endpoints
+    routers/          Calendar, session and owner memory/feedback endpoints
   clones/             Tracked personas and corpus data
   scripts/            Backend operations
   supabase/migrations/ PostgreSQL corpus and tenant memory schemas, indexes and RLS

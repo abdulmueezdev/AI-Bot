@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:43 UTC
-**Tasks Completed:** 27
-**Current Task:** TASK-27 Complete
+**Last Updated:** 2026-12-26 18:45 UTC
+**Tasks Completed:** 28
+**Current Task:** TASK-28 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-28 complete. Added migration 005_chat_message_records.sql (insert-only owner RLS), owner_service.py, routers/memories.py (GET /api/memories, DELETE /api/memories/{memory_id}, POST /api/feedback with extra=forbid and server snapshots) and exact GSD-05 contracts in AImemory.md Section 2. Backend pytest 253 passed, 28 warnings. Ruff, mypy and owner API + PostgreSQL RLS smoke (4 passed) passed.
 
 - 2026-12-26 TASK-27 complete. Added backend/app/memory_extractor.py (retained asyncio.create_task jobs, ADD/UPDATE/INVALIDATE/NOOP validation against owned active IDs, immediate valid_to updates, episode importance + reflection trigger, dedup by (user_id, message_id), cancellation-safe, 3 backoff retries 1s/2s/4s then single DLQ row) and wired message_id through orchestrator. Backend pytest 249 passed, 12 warnings. Ruff, mypy and offline smoke (invalidated=1, sleeps=[1.0,2.0,4.0], dlq=1) passed.
 

@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.router import router
 from app.routers.calendar import router as calendar_router
+from app.routers.memories import router as memories_router
 from app.routers.session import router as session_router
 
 
@@ -153,4 +154,5 @@ app.add_middleware(
 # Include routers
 app.include_router(router)
 app.include_router(calendar_router)
+app.include_router(memories_router)
 app.include_router(session_router)
