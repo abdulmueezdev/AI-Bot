@@ -54,7 +54,7 @@ export default function Home() {
   const archiveBadgeCount = citations.length + memoryHitsCount;
 
   return (
-    <div className="flex flex-col h-dvh w-full bg-stone-50 text-stone-900">
+    <div className="flex flex-col h-dvh w-full bg-brutal-bg text-brutal-text overflow-hidden">
       <ChatHeader
         onOpenArchive={handleOpenArchive}
         onClear={clearConversation}
@@ -62,23 +62,25 @@ export default function Home() {
         hasMessages={messages.length > 0}
       />
 
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6">
-        <div className="max-w-3xl mx-auto py-6 md:py-8 flex flex-col gap-6">
+      <main className="flex-1 min-h-0 overflow-y-auto w-full flex flex-col relative z-10 px-4 md:px-8">
+        <div className="w-full flex flex-col min-h-full pb-12 pt-4 md:pt-8 max-w-5xl mx-auto">
           {messages.length === 0 ? (
-            <EmptyState onSelectPrompt={sendPrompt} disabled={isStreaming} />
+            <EmptyState />
           ) : (
-            messages.map((msg) => (
-              <ChatMessage
-                key={msg.id}
-                message={msg}
-                canSubmitFeedback={auth.status === "ready"}
-                onRate={rateMessage}
-                onRetry={retryMessage}
-                onOpenSources={handleOpenSources}
-              />
-            ))
+            <div className="flex flex-col space-y-6 md:space-y-8 z-10 w-full relative">
+              {messages.map((msg) => (
+                <ChatMessage
+                  key={msg.id}
+                  message={msg}
+                  canSubmitFeedback={auth.status === "ready"}
+                  onRate={rateMessage}
+                  onRetry={retryMessage}
+                  onOpenSources={handleOpenSources}
+                />
+              ))}
+            </div>
           )}
-          <div ref={bottomRef} className="h-2 shrink-0" />
+          <div ref={bottomRef} className="h-4 shrink-0" />
         </div>
       </main>
 

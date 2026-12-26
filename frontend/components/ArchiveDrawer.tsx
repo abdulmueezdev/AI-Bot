@@ -99,29 +99,29 @@ export default function ArchiveDrawer({
     <>
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-stone-900/35 transition-opacity duration-200 ease-out motion-reduce:transition-none" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-brutal-accent/70 transition-opacity duration-200 ease-out motion-reduce:transition-none" />
           <Dialog.Content
             data-testid="archive-drawer"
-            className="fixed right-0 top-0 z-40 h-dvh w-full max-w-md border-l border-stone-300 bg-stone-50 shadow-xl flex flex-col focus:outline-none transition-transform duration-200 ease-out motion-reduce:transition-none"
+            className="fixed right-0 top-0 z-40 h-dvh w-full max-w-md border-l-4 border-brutal-text bg-brutal-bg shadow-[-8px_0_0_0_#1a0101] flex flex-col focus:outline-none transition-transform duration-200 ease-out motion-reduce:transition-none"
             style={{
               paddingTop: "env(safe-area-inset-top)",
               paddingBottom: "env(safe-area-inset-bottom)",
             }}
           >
-            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-stone-200">
+            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b-2 border-brutal-text/40 bg-brutal-accent">
               <div>
-                <Dialog.Title className="font-display text-xl font-semibold text-stone-900 text-balance">
+                <Dialog.Title className="font-headline-lg text-2xl font-black text-brutal-text uppercase tracking-tight">
                   Archive & Memory
                 </Dialog.Title>
-                <Dialog.Description className="text-xs font-mono text-stone-600 mt-0.5 tabular-nums">
-                  Pre-1924 citations and your private recall
+                <Dialog.Description className="text-xs font-mono text-outline mt-1 uppercase tracking-wider">
+                  Pre-1924 citations and private recall
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Close archive drawer"
-                  className="size-11 shrink-0 inline-flex items-center justify-center rounded-sm border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 hover:text-stone-900 transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50"
+                  className="size-11 shrink-0 inline-flex items-center justify-center border-2 border-brutal-text bg-brutal-bg text-brutal-text hover:bg-brutal-text hover:text-brutal-bg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -135,19 +135,19 @@ export default function ArchiveDrawer({
             >
               <Tabs.List
                 aria-label="Archive sections"
-                className="flex border-b border-stone-200 px-5 gap-2"
+                className="flex border-b-2 border-brutal-text/40 px-5 gap-3 bg-brutal-accent/60"
               >
                 <Tabs.Trigger
                   value="sources"
                   data-testid="tab-sources"
-                  className="min-h-11 px-2 font-mono text-xs border-b-2 border-transparent text-stone-600 hover:text-stone-900 data-[state=active]:border-red-800 data-[state=active]:text-stone-900 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-inset"
+                  className="min-h-11 px-2 font-mono text-xs font-bold uppercase tracking-wider border-b-4 border-transparent text-outline hover:text-brutal-text data-[state=active]:border-brutal-text data-[state=active]:text-brutal-text tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text focus-visible:ring-inset"
                 >
                   Sources ({citations.length})
                 </Tabs.Trigger>
                 <Tabs.Trigger
                   value="memories"
                   data-testid="tab-memories"
-                  className="min-h-11 px-2 font-mono text-xs border-b-2 border-transparent text-stone-600 hover:text-stone-900 data-[state=active]:border-red-800 data-[state=active]:text-stone-900 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-inset"
+                  className="min-h-11 px-2 font-mono text-xs font-bold uppercase tracking-wider border-b-4 border-transparent text-outline hover:text-brutal-text data-[state=active]:border-brutal-text data-[state=active]:text-brutal-text tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text focus-visible:ring-inset"
                 >
                   Remembered Facts ({memories.length})
                 </Tabs.Trigger>
@@ -158,21 +158,21 @@ export default function ArchiveDrawer({
                 className="flex-1 overflow-y-auto px-5 py-4 focus-visible:outline-none"
               >
                 {citations.length === 0 ? (
-                  <p className="text-sm text-stone-600 text-pretty leading-relaxed">
+                  <p className="font-mono text-xs md:text-sm text-outline leading-relaxed">
                     No cited archival passages were attached to the active reply yet.
                     Send a letter to inspect the pre-1924 texts consulted.
                   </p>
                 ) : (
-                  <ol className="space-y-2.5">
+                  <ol className="space-y-3">
                     {citations.map((filename, index) => (
                       <li
                         key={`${filename}-${index}`}
-                        className="rounded-sm border border-stone-200 bg-white px-3.5 py-2.5 flex items-baseline gap-3"
+                        className="border-2 border-brutal-text/60 bg-brutal-accent px-3.5 py-2.5 flex items-baseline gap-3 shadow-[3px_3px_0_0_#1a0101]"
                       >
-                        <span className="font-mono text-xs text-stone-500 tabular-nums shrink-0">
+                        <span className="font-mono text-xs font-bold text-outline tabular-nums shrink-0">
                           {index + 1}.
                         </span>
-                        <span className="font-mono text-xs text-stone-900 break-all">
+                        <span className="font-mono text-xs text-brutal-text break-all">
                           {filename}
                         </span>
                       </li>
@@ -186,13 +186,13 @@ export default function ArchiveDrawer({
                 className="flex-1 overflow-y-auto px-5 py-4 focus-visible:outline-none"
               >
                 {auth.status !== "ready" ? (
-                  <p className="text-sm text-stone-700 text-pretty leading-relaxed">
-                    Private recall is inactive in stateless mode. Configure Supabase
-                    anonymous authentication to keep remembered facts across letters.
+                  <p className="font-mono text-xs md:text-sm text-outline leading-relaxed">
+                    Private recall is inactive in stateless mode. Enable Supabase
+                    anonymous sign-ins to retain remembered facts across letters.
                   </p>
                 ) : (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs font-mono text-stone-600 border-b border-stone-200 pb-2 tabular-nums">
+                    <div className="flex items-center justify-between text-xs font-mono font-bold uppercase text-outline border-b-2 border-brutal-text/20 pb-2 tabular-nums">
                       <span>{memoryHitsCount} recalled in active reply</span>
                       <span>{memories.length} stored</span>
                     </div>
@@ -200,13 +200,13 @@ export default function ArchiveDrawer({
                     {error ? (
                       <div
                         role="alert"
-                        className="rounded-sm border border-red-800/30 bg-red-50 px-3 py-2 text-xs text-red-900 flex items-center justify-between gap-2"
+                        className="border-2 border-error bg-brutal-accent px-3 py-2 font-mono text-xs text-error flex items-center justify-between gap-2"
                       >
                         <span>{error}</span>
                         <button
                           type="button"
                           onClick={loadMemories}
-                          className="min-h-11 px-2 underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800"
+                          className="min-h-11 px-2 underline shrink-0 text-brutal-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text"
                         >
                           Retry
                         </button>
@@ -214,27 +214,27 @@ export default function ArchiveDrawer({
                     ) : null}
 
                     {loading ? (
-                      <div aria-busy="true" className="space-y-2.5">
-                        <div className="h-16 rounded-sm bg-stone-200/70" />
-                        <div className="h-16 rounded-sm bg-stone-200/70" />
+                      <div aria-busy="true" className="space-y-3">
+                        <div className="h-16 border-2 border-brutal-text/20 bg-brutal-accent/60" />
+                        <div className="h-16 border-2 border-brutal-text/20 bg-brutal-accent/60" />
                       </div>
                     ) : memories.length === 0 ? (
-                      <p className="text-sm text-stone-600 text-pretty leading-relaxed">
+                      <p className="font-mono text-xs md:text-sm text-outline leading-relaxed">
                         No private facts are stored for this folio yet.
                       </p>
                     ) : (
-                      <ul className="space-y-2.5">
+                      <ul className="space-y-3">
                         {memories.map((item) => (
                           <li
                             key={item.id}
                             data-testid="memory-item"
-                            className="rounded-sm border border-stone-200 bg-white px-3.5 py-3 flex flex-col gap-2"
+                            className="border-2 border-brutal-text/60 bg-brutal-accent px-3.5 py-3 flex flex-col gap-2 shadow-[3px_3px_0_0_#1a0101]"
                           >
-                            <p className="text-sm text-stone-900 leading-relaxed text-pretty">
+                            <p className="font-mono text-xs md:text-sm text-brutal-text leading-relaxed">
                               {item.content}
                             </p>
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-xs text-stone-500 tabular-nums">
+                              <span className="font-mono text-xs text-outline tabular-nums">
                                 {formatDate(item.valid_from)} · {Math.round(item.confidence * 100)}%
                               </span>
                               <button
@@ -242,7 +242,7 @@ export default function ArchiveDrawer({
                                 data-testid="forget-memory-button"
                                 aria-label={`Forget memory: ${item.content}`}
                                 onClick={() => setPendingForget(item)}
-                                className="inline-flex items-center gap-1.5 min-h-11 px-2.5 rounded-sm border border-stone-300 bg-white font-mono text-xs text-red-900 hover:bg-red-50 hover:border-red-800/40 transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800"
+                                className="inline-flex items-center gap-1.5 min-h-11 px-3 border-2 border-error/70 bg-brutal-bg font-mono text-xs font-bold uppercase text-error hover:bg-error hover:text-brutal-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text"
                               >
                                 <Trash2 className="size-3.5" aria-hidden="true" />
                                 <span>Forget</span>

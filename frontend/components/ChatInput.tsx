@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import { Send } from "lucide-react";
 import type { AuthState } from "@/lib/supabase";
 
 interface ChatInputProps {
@@ -26,8 +25,8 @@ export default function ChatInput({
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 56), 180)}px`;
+    el.style.height = "80px";
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [input]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -46,23 +45,23 @@ export default function ChatInput({
     }
   };
 
-  const sessionLabel =
+  const folioLabel =
     authStatus === "ready"
-      ? "Anonymous folio"
+      ? "FOLIO: ACTIVE"
       : authStatus === "loading"
-      ? "Preparing folio..."
-      : "Stateless mode";
+      ? "FOLIO: OPENING..."
+      : "FOLIO: STATELESS";
 
   return (
     <div
-      className="shrink-0 w-full bg-stone-50 border-t border-stone-200 px-4 md:px-6 pt-3"
-      style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+      className="w-full max-w-full box-border bg-brutal-bg shrink-0 z-20 p-4 md:p-6 border-t-2 border-brutal-text md:border-none"
+      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
     >
       <form
         onSubmit={handleFormSubmit}
-        className="max-w-3xl mx-auto flex flex-col gap-2"
+        className="w-full flex flex-col relative max-w-5xl mx-auto box-border"
       >
-        <div className="flex items-end gap-2">
+        <div className="relative flex items-end w-full box-border">
           <textarea
             ref={textareaRef}
             data-testid="chat-input"
@@ -71,31 +70,28 @@ export default function ChatInput({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             maxLength={MAX_LENGTH}
-            rows={1}
-            placeholder="Write a note to Prague..."
-            className="flex-1 min-w-0 min-h-14 max-h-44 rounded-sm border border-stone-300 bg-white px-3.5 py-3 text-base text-stone-900 placeholder:text-stone-500 resize-none leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:border-red-800"
+            className="flex-1 w-full box-border bg-brutal-accent border-4 border-brutal-text text-brutal-text focus:border-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error resize-none font-mono text-base md:text-lg p-4 pr-28 md:p-5 md:pr-36 min-h-[80px] max-h-[240px] overflow-y-auto leading-relaxed shadow-[4px_4px_0_0_#fff5e6] md:shadow-[8px_8px_0_0_#fff5e6] rounded-none placeholder:text-outline placeholder:uppercase"
+            placeholder="ENTER YOUR DEFENSE..."
+            rows={2}
           />
           <button
             type="submit"
             data-testid="chat-submit"
             aria-label="Send message"
             disabled={!input.trim() || isLoading}
-            className="min-h-11 min-w-11 px-4 rounded-sm bg-red-800 text-stone-50 inline-flex items-center justify-center gap-2 font-mono text-xs hover:bg-red-900 transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="absolute right-3 bottom-3 md:right-4 md:bottom-4 min-h-11 min-w-11 bg-brutal-text text-brutal-bg font-mono font-bold px-4 md:px-6 py-2 uppercase tracking-widest hover:bg-error hover:text-brutal-accent transition-colors duration-200 border-2 border-brutal-bg disabled:opacity-50 disabled:cursor-not-allowed text-xs md:text-sm shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
           >
-            <Send className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Send</span>
+            Submit
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-2 font-mono text-xs text-stone-600">
+        <div className="mt-3 md:mt-4 flex flex-wrap items-center justify-between gap-2 w-full font-mono text-[10px] md:text-xs font-bold tracking-widest uppercase text-outline">
           <span role="status" aria-live="polite">
-            {isLoading ? "Drafting reply..." : "Ready"}
+            {isLoading ? "SYSTEM: DRAFTING..." : "SYSTEM: READY"}
           </span>
           <div className="flex items-center gap-3 tabular-nums">
-            <span>{sessionLabel}</span>
-            <span>
-              {input.length}/{MAX_LENGTH}
-            </span>
+            <span>{folioLabel}</span>
+            <span className="hidden sm:inline">PRESS ENTER TO SUBMIT</span>
           </div>
         </div>
       </form>

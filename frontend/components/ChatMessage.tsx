@@ -28,9 +28,9 @@ export default function ChatMessage({
 
   if (!isAssistant) {
     return (
-      <article className="flex justify-end w-full">
-        <div className="max-w-xl rounded-sm border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 leading-relaxed text-pretty whitespace-pre-wrap">
-          <p>{message.content}</p>
+      <article className="flex justify-end w-full pr-2 md:pr-4">
+        <div className="bg-brutal-text text-brutal-bg font-mono text-sm md:text-lg py-3 px-4 md:py-4 md:px-6 w-fit max-w-[88%] md:max-w-xl border-4 md:border-8 border-brutal-accent shadow-[-6px_6px_0_0_#1a0101] md:shadow-[-16px_16px_0_0_#1a0101] transform rotate-1 break-words whitespace-pre-wrap">
+          {message.content}
         </div>
       </article>
     );
@@ -45,65 +45,75 @@ export default function ChatMessage({
     <article
       data-testid="assistant-message"
       data-message-id={message.messageId || undefined}
-      className="flex flex-col w-full max-w-2xl mr-auto border-l-2 border-stone-300 pl-4 md:pl-5 py-1"
+      className="flex items-start w-full max-w-2xl mr-auto relative pl-8 md:pl-14"
     >
-      <div className="flex items-center gap-2 mb-1.5">
-        <span className="font-mono text-xs text-stone-600">Franz Kafka</span>
-        <DialecticSpark isActive={hasDialecticSpark} />
+      <div
+        aria-hidden="true"
+        className="absolute left-0 md:left-1 -top-2 md:-top-4 text-6xl md:text-8xl font-black text-brutal-accent opacity-20 z-0 transform -rotate-12 select-none pointer-events-none"
+      >
+        K.
       </div>
 
-      {message.content ? (
-        <div className="text-base md:text-lg text-stone-900 leading-relaxed text-pretty whitespace-pre-wrap">
-          {elements}
-          {showCursor ? (
-            <span
-              aria-hidden="true"
-              className="cursor-blink inline-block w-2 h-4 ml-1 align-middle bg-red-800"
-            />
-          ) : null}
-        </div>
-      ) : showCursor ? (
-        <p className="font-mono text-xs text-stone-600" role="status" aria-live="polite">
-          Drafting reply...
-        </p>
-      ) : null}
+      <div className="w-full min-w-0 font-headline-lg font-black text-lg md:text-2xl text-brutal-text leading-snug tracking-normal break-words z-10 relative mt-1">
+        <DialecticSpark isActive={hasDialecticSpark} />
 
-      {message.error ? (
-        <div
-          role="alert"
-          data-testid="message-error-banner"
-          className="mt-3 rounded-sm border border-red-800/30 bg-red-50 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="flex items-start gap-2 text-sm text-red-900 text-pretty">
-            <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>{message.error.userMessage}</span>
+        {message.content ? (
+          <div className="whitespace-pre-wrap">
+            {elements}
+            {showCursor ? (
+              <span aria-hidden="true" className="blinking-cursor ml-1">
+                ▌
+              </span>
+            ) : null}
           </div>
-          {message.error.retryable ? (
-            <button
-              type="button"
-              data-testid="retry-message-button"
-              onClick={() => onRetry(message.id)}
-              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 shrink-0 rounded-sm border border-red-800 bg-white font-mono text-xs text-red-900 hover:bg-red-800 hover:text-stone-50 transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 focus-visible:ring-offset-red-50"
-            >
-              <RotateCw className="size-3.5" aria-hidden="true" />
-              <span>Retry</span>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+        ) : showCursor ? (
+          <div role="status" aria-live="polite" className="flex items-center gap-2">
+            <span className="font-mono text-xs md:text-sm text-outline uppercase tracking-widest">
+              System: Processing...
+            </span>
+            <span aria-hidden="true" className="blinking-cursor text-2xl md:text-4xl leading-none">
+              ▌
+            </span>
+          </div>
+        ) : null}
 
-      {showControls ? (
-        <FeedbackControls
-          rating={message.rating}
-          pending={message.feedbackPending}
-          error={message.feedbackError}
-          citationsCount={message.citations.length}
-          memoryHitsCount={message.memoryHitsCount}
-          canSubmitFeedback={canSubmitFeedback}
-          onRate={(rating) => onRate(message.id, rating)}
-          onOpenSources={() => onOpenSources(message.id)}
-        />
-      ) : null}
+        {message.error ? (
+          <div
+            role="alert"
+            data-testid="message-error-banner"
+            className="mt-4 bg-brutal-accent border-2 border-error px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono font-normal text-xs md:text-sm text-brutal-text shadow-[4px_4px_0_0_#1a0101]"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle className="size-4 shrink-0 mt-0.5 text-error" aria-hidden="true" />
+              <span>{message.error.userMessage}</span>
+            </div>
+            {message.error.retryable ? (
+              <button
+                type="button"
+                data-testid="retry-message-button"
+                onClick={() => onRetry(message.id)}
+                className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 shrink-0 bg-brutal-text text-brutal-bg border-2 border-brutal-bg font-bold uppercase tracking-widest hover:bg-error hover:text-brutal-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text"
+              >
+                <RotateCw className="size-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {showControls ? (
+          <FeedbackControls
+            rating={message.rating}
+            pending={message.feedbackPending}
+            error={message.feedbackError}
+            citationsCount={message.citations.length}
+            memoryHitsCount={message.memoryHitsCount}
+            canSubmitFeedback={canSubmitFeedback}
+            onRate={(rating) => onRate(message.id, rating)}
+            onOpenSources={() => onOpenSources(message.id)}
+          />
+        ) : null}
+      </div>
     </article>
   );
 }

@@ -280,6 +280,7 @@ def test_tracked_kafka_greeting(mock_settings: Any) -> None:
 
     assert "Franz Kafka in Prague, 1924" in result.system_prompt
     assert "quiet irony" in result.system_prompt
+    assert "two to four sentences" in result.system_prompt
     assert "50 words" not in result.system_prompt
     assert "philosopher" not in result.system_prompt
     assert result.user_prompt == 'The person speaking to you says:\n"Hello"'

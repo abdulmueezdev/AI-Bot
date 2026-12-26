@@ -95,7 +95,7 @@ async def test_provider_order(first: int | str) -> None:
         "top_p": 0.92,
         "presence_penalty": 0.25,
         "frequency_penalty": 0.15,
-        "max_tokens": 512,
+        "max_tokens": 320,
     }
     if len(requests) == 2:
         assert requests[1].url.host == "openrouter.ai"
@@ -198,7 +198,7 @@ async def test_full_chain(alternative: bool) -> None:
                 "frequency_penalty",
                 "max_tokens",
             )
-        ] == [0.85, 0.92, 0.25, 0.15, 512]
+        ] == [0.85, 0.92, 0.25, 0.15, 320]
     if alternative:
         assert bodies[1]["reasoning_effort"] == "minimal"
         assert "chat_template_kwargs" not in bodies[2]

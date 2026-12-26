@@ -50,7 +50,7 @@ def test_provider_failover(
         payload = json.loads(request.content)
         models.append(payload["model"])
         assert payload.get("stream", False) is streaming
-        assert payload["max_tokens"] == 512
+        assert payload["max_tokens"] == 320
         if len(models) == 1:
             return httpx.Response(429)
         if status != 200:

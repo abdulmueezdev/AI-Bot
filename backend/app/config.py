@@ -65,7 +65,7 @@ class Settings(BaseSettings):
         default=4096, description="Hard ceiling for prompt + output"
     )
     max_output_tokens: int = Field(
-        default=512, description="Max tokens for LLM response"
+        default=320, description="Max tokens for LLM response"
     )
     max_prompt_tokens: int = Field(
         default=3584, description="Max tokens for assembled prompt"

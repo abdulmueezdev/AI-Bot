@@ -3,21 +3,29 @@
 @tailwind utilities;
 
 @layer base {
-  html,
   body {
-    height: 100dvh;
-  }
-
-  body {
-    @apply bg-stone-50 text-stone-900 font-serif antialiased flex flex-col;
+    @apply bg-brutal-bg text-brutal-text font-body-md h-dvh flex flex-col overflow-hidden antialiased;
   }
 }
 
-.cursor-blink {
-  animation: cursor-fade 1s steps(1, end) infinite;
+::-webkit-scrollbar {
+  width: 12px;
+}
+::-webkit-scrollbar-track {
+  background: #1a0101;
+}
+::-webkit-scrollbar-thumb {
+  background: #fff5e6;
+  border: 2px solid #1a0101;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ffb3ac;
 }
 
-@keyframes cursor-fade {
+.blinking-cursor {
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
   0%,
   100% {
     opacity: 1;
@@ -27,9 +35,24 @@
   }
 }
 
+.watermark {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(200px, 60vh, 800px);
+  font-family: var(--font-playfair), serif;
+  font-weight: 900;
+  color: #fff5e6;
+  opacity: 0.03;
+  pointer-events: none;
+  z-index: 0;
+  line-height: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .cursor-blink {
+  .blinking-cursor {
     animation: none;
-    opacity: 0.7;
+    opacity: 0.8;
   }
 }
