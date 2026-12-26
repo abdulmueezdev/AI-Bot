@@ -64,6 +64,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Colab notebook and standalone --colab --repo OWNER/NAME --used-cu USED --planned-cu PLANNED read MyDrive/sft/{train,val,test}.jsonl and store checkpoints under MyDrive/sft/checkpoints. Each entry owns Drive flush and runtime release.
 
 - python eval/run_suite.py --dry-run checks SHA-256 locks for local Kafka v1 fixtures in eval/fixtures. All results are synthetic. EQ-Bench Slop uses local phrase markers per response and excess case-folded four-grams divided by total windows within responses. HoneyHive forgetting counts losses among previously correct canaries. Lower is better for all three rates, with zero reference rates.
+- Retrieval v1 averages Recall@5 and MRR@3 over all five synthetic queries. Rank distinct metadata.chunk_key values by first appearance. Missing hits score zero.
 
 ## 4. Colab CU Ledger
 
@@ -116,7 +117,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - [ ] GSD-07
   - [x] TASK-36 Lock the persona and temporal evaluation inputs
   - [x] TASK-37 Measure slop, repetition and forgetting
-  - [ ] TASK-38 Score retrieval against locked relevance judgments
+  - [x] TASK-38 Score retrieval against locked relevance judgments
   - [ ] TASK-39 Produce matching CTO scorecards
   - [ ] TASK-40 Prove reproducible evaluation and invalid-input rejection
 - [ ] GSD-08
@@ -192,6 +193,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-36 complete. Locked five Kafka axes and 50 temporal probes. Eval pytest 12 passed. Synthetic CLI smoke, py_compile, Ruff and mypy passed.
 
 - 2026-12-27 TASK-37 complete. Synthetic CLI smoke matched slop 1/4, repeated four-grams 1/8 and forgetting 2/40. Eval pytest 25 passed. py_compile, Ruff and mypy passed.
+
+- 2026-12-27 TASK-38 complete. Synthetic CLI smoke matched Recall@5 0.7 and MRR@3 4/15. Eval pytest 42 passed. py_compile, Ruff and mypy passed.
 
 # Archive
 

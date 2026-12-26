@@ -3,11 +3,15 @@
 import argparse
 import json
 import re
+from collections.abc import Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Protocol, TypedDict
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 LOCKS = {
+    "retrieval": "fd5359dfec04514b4bb18e4431a4ae066373ccdca4e45b54e6ae17c2a487271e",
     "honeyhive": "f1b8b95122f94a6a600a8e52a3d46b0fa9bd4de335b4578ea5b966f2d25c9677",
     "eqbench": "86fc6cade3bb4a0066505993b557707664dbd6eb2e92a241c0a1635b63d1f930",
     "personagym": "66e8b79696a0d66f07c48d4f96299eed5c2aae62cec52827fdbc3ff490840da8",
@@ -22,13 +26,18 @@ SYNTHETIC_RATINGS = {
 }
 
 
-def load_fixture(directory: Path, name: str) -> list[dict[str, str]]:
+def locked_bytes(directory: Path, name: str) -> bytes:
     """Accept only the reviewed v1 bytes, including IDs and criteria."""
     path = directory / f"{name}.v1.json"
     data = path.read_bytes()
     if sha256(data).hexdigest() != LOCKS[name]:
         raise ValueError(f"Invalid benchmark: {path.name}")
-    rows: list[dict[str, str]] = json.loads(data)
+    return data
+
+
+def load_fixture(directory: Path, name: str) -> list[dict[str, str]]:
+    """Read a flat benchmark after verifying its lock."""
+    rows: list[dict[str, str]] = json.loads(locked_bytes(directory, name))
     return rows
 
 
@@ -43,8 +52,8 @@ def prose_counts(rows: list[dict[str, str]], field: str) -> tuple[int, int, int]
     for row in rows:
         words = tokens(row[field])
         marker = tokens(row["marker"])
-        marked += any(words[i:i + len(marker)] == marker for i in range(len(words)))
-        grams = [tuple(words[i:i + 4]) for i in range(len(words) - 3)]
+        marked += any(words[i : i + len(marker)] == marker for i in range(len(words)))
+        grams = [tuple(words[i : i + 4]) for i in range(len(words) - 3)]
         repeats += len(grams) - len(set(grams))
         total += len(grams)
     return marked, repeats, total
@@ -74,13 +83,80 @@ def prose_scores(rows: list[dict[str, str]]) -> dict[str, object]:
 
 def forgetting(rows: list[dict[str, str]]) -> dict[str, object]:
     """Measure losses only on previously correct one-word answers."""
-    if len(rows) != 40 or any(len({r[k] for r in rows}) != 40 for k in ("id", "prompt")):
+    if len(rows) != 40 or any(
+        len({r[k] for r in rows}) != 40 for k in ("id", "prompt")
+    ):
         raise ValueError("Expected 40 distinct HoneyHive canaries")
     known = [r for r in rows if tokens(r["baseline"]) == tokens(r["expected"])]
     if not known:
         raise ValueError("No correct HoneyHive baseline answers")
     lost = sum(tokens(r["candidate"]) != tokens(r["expected"]) for r in known)
     return rate(lost, len(known), 0, len(known))
+
+
+class Passage(Protocol):
+    @property
+    def metadata(self) -> Mapping[str, object]: ...
+
+
+class RetrievalCase(TypedDict):
+    prompt: str
+    relevant: list[str]
+    ranked: list[str]
+
+
+def retrieval_scores(
+    judgments: Mapping[str, Sequence[str]],
+    results: Mapping[str, Sequence[Passage]],
+) -> dict[str, float]:
+    """Average across judged queries, counting absent rankings as misses."""
+    if not judgments:
+        raise ValueError("Missing relevance judgments")
+    recall = reciprocal = 0.0
+    for query, ids in judgments.items():
+        if (
+            not query.strip()
+            or not ids
+            or isinstance(ids, str)
+            or any(not isinstance(key, str) or not key.strip() for key in ids)
+        ):
+            raise ValueError("Invalid relevance judgments")
+        relevant = set(ids)
+        seen: set[str] = set()
+        hits = 0
+        for passage in results.get(query, ()):
+            key = passage.metadata.get("chunk_key")
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError("Missing passage chunk_key")
+            if key in seen:
+                continue
+            seen.add(key)
+            if key in relevant:
+                if not hits and len(seen) <= 3:
+                    reciprocal += 1 / len(seen)
+                hits += 1
+            if len(seen) == 5:
+                break
+        recall += hits / len(relevant)
+    return {
+        "recall_at_5": recall / len(judgments),
+        "mrr_at_3": reciprocal / len(judgments),
+    }
+
+
+def synthetic_retrieval(directory: Path) -> dict[str, float]:
+    """Adapt locked rankings to the runtime RetrievalResult metadata interface."""
+    cases: list[RetrievalCase] = json.loads(locked_bytes(directory, "retrieval"))
+    judgments = {case["prompt"]: case["relevant"] for case in cases}
+    if len(judgments) != len(cases):
+        raise ValueError("Duplicate retrieval query")
+    rankings = {
+        case["prompt"]: [
+            SimpleNamespace(metadata={"chunk_key": key}) for key in case["ranked"]
+        ]
+        for case in cases
+    }
+    return retrieval_scores(judgments, rankings)
 
 
 def dry_run(directory: Path) -> dict[str, object]:
@@ -100,6 +176,7 @@ def dry_run(directory: Path) -> dict[str, object]:
         "version": 1,
         "synthetic": True,
         "personagym": scores,
+        "retrieval": synthetic_retrieval(directory),
         "eqbench": prose_scores(load_fixture(directory, "eqbench")),
         "honeyhive": forgetting(load_fixture(directory, "honeyhive")),
         "timechara": {

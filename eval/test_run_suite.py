@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -41,6 +42,9 @@ def test_synthetic_scores() -> None:
     assert first.stdout == cli(suite.FIXTURES).stdout
     result = json.loads(first.stdout)
     assert result["synthetic"] is True
+    assert result["retrieval"] == pytest.approx(
+        {"recall_at_5": 0.7, "mrr_at_3": 4 / 15}
+    )
     scores = result["personagym"]
     assert len(scores) == 5
     assert all(type(n) is int and 1 <= n <= 5 for n in scores.values())
@@ -103,9 +107,45 @@ def test_normalized_prose() -> None:
 
 def test_forgetting_excludes_baseline_misses() -> None:
     rows = suite.load_fixture(suite.FIXTURES, "honeyhive")
-    assert len(rows) == len({r["prompt"] for r in rows}) == len({r["id"] for r in rows}) == 40
+    assert (
+        len(rows)
+        == len({r["prompt"] for r in rows})
+        == len({r["id"] for r in rows})
+        == 40
+    )
     rows[2]["baseline"] = "unknown"
     assert suite.forgetting(rows)["score"] == 1 / 39
     rows[0] = rows[1]
     with pytest.raises(ValueError, match="distinct"):
         suite.forgetting(rows)
+
+
+@pytest.mark.parametrize(
+    "ranking,recall,mrr",
+    [
+        ("aab", 1, 1),
+        ("xxzab", 1, 1 / 3),
+        ("xyza", 0.5, 0),
+        ("xyzwab", 0.5, 0),
+        ("xyzwva", 0, 0),
+        ("aa", 0.5, 1),
+        ("", 0, 0),
+    ],
+)
+def test_unique_ranks(ranking: str, recall: float, mrr: float) -> None:
+    passages = [SimpleNamespace(metadata={"chunk_key": key}) for key in ranking]
+    scores = suite.retrieval_scores({"q": ["a", "b"]}, {"q": passages})
+    assert scores == {"recall_at_5": recall, "mrr_at_3": mrr}
+
+
+@pytest.mark.parametrize("truth", [{}, {"q": []}, {"q": [" "]}, {"": ["a"]}])
+def test_undefined_judgments(truth: dict[str, list[str]]) -> None:
+    with pytest.raises(ValueError, match="judgments"):
+        suite.retrieval_scores(truth, {})
+
+
+def test_unreturned_query_and_missing_key() -> None:
+    truth = {"q": ["a"]}
+    assert suite.retrieval_scores(truth, {}) == {"recall_at_5": 0, "mrr_at_3": 0}
+    with pytest.raises(ValueError, match="chunk_key"):
+        suite.retrieval_scores(truth, {"q": [SimpleNamespace(metadata={})]})

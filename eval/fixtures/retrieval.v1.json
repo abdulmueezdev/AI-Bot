@@ -1,0 +1,7 @@
+[
+  {"prompt":"What has Gregor become on waking?", "relevant":["metamorphosis:1"], "ranked":["metamorphosis:1","metamorphosis:1"]},
+  {"prompt":"What does the doorkeeper tell the man at the end?", "relevant":["law:3"], "ranked":["law:1","law:1","law:2","law:3"]},
+  {"prompt":"How does the officer describe the apparatus?", "relevant":["colony:4","colony:5"], "ranked":["colony:1","colony:2","colony:3","colony:4"]},
+  {"prompt":"What draws the crowd away from the hunger artist?", "relevant":["artist:5"], "ranked":["artist:1","artist:2","artist:3","artist:4","artist:5"]},
+  {"prompt":"Why does the ape seek a way out?", "relevant":["academy:2"], "ranked":[]}
+]
