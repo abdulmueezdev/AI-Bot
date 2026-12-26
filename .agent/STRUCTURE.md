@@ -6,6 +6,7 @@ backend/              FastAPI service
     routers/          Calendar endpoints
   clones/             Tracked personas and corpus data
   scripts/            Backend operations
+  supabase/migrations/ PostgreSQL corpus schema and indexes
 clones/               Legacy root clone assets
 frontend/             Next.js client
   app/                Pages and API routes

@@ -18,6 +18,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Success ends with `data: [DONE]\n\n`. After output, failure ends with `event: error\ndata: {"code":"stream_interrupted","message_id":"0123456789abcdef0123456789abcdef"}\n\n` without replay or a success marker. EOF without a terminal frame indicates interruption.
 - `GET /health` returns status and version (strings) and clones (clone ID to integer document count). A failed count can return zero.
 - `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
+- Migration 001 creates public.knowledge_chunks with public read access via RLS. Upsert on chunk_key (stable text identifying source and chunk position). Required domain is kafka_canon, classical_antiquity or era_encyclopedia. era_year must be at most 1924. Stored search_vector uses simple tokenization with optional context_header weighted A and required content weighted B (GIN). Required embedding is extensions.halfvec(512) with cosine HNSW (m=16, ef_construction=64).
 
 ## 3. Model/Corpus Registry
 
@@ -41,7 +42,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-7 Serve SSE alongside legacy JSON chat
   - [x] TASK-8 Prove the chat and Render contract end to end
 - [ ] GSD-02
-  - [ ] TASK-9 Store dated 512d knowledge chunks safely
+  - [x] TASK-9 Store dated 512d knowledge chunks safely
   - [ ] TASK-10 Return ranked hybrid corpus matches
   - [ ] TASK-11 Protect user facts and enforce the anonymous cap
   - [ ] TASK-12 Isolate episodes, relationships, feedback and failed writes
@@ -96,6 +97,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-6 complete. Provider deltas stream with thought filtering and failover before visible output only. Backend pytest 130 passed, 10 warnings with shortened retry delays. Ruff, mypy and offline CLI smoke passed (two visible deltas, clean closure).
 - 2026-12-26 TASK-7 complete. Shared JSON and SSE pipeline. Backend pytest 135 passed, 10 warnings with shortened retry delays. Ruff, mypy and controlled Uvicorn smoke passed (first delta before completion, stable ID, metadata, JSON, health and calendar).
 - 2026-12-26 TASK-8 complete. GSD-01 passed. Backend pytest 146 passed, 10 warnings. Ruff, mypy and isolated Uvicorn smoke passed (health, calendar, full prose and retryable 503 on JSON and SSE). No stale model references.
+- 2026-12-26 TASK-9 complete. Migration replay, constraints, weighted GIN, cosine HNSW and anonymous access verified. Backend pytest 147 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (anonymous count 0).
 
 # Archive
 

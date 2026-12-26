@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 16:50 UTC
-**Tasks Completed:** 8
-**Current Task:** TASK-8 Complete
+**Last Updated:** 2026-12-26 17:18 UTC
+**Tasks Completed:** 9
+**Current Task:** TASK-9 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-9 complete. Migration replay, constraints, weighted GIN, cosine HNSW and anonymous access verified. Backend pytest 147 passed, 10 warnings. Ruff, mypy and disposable PostgreSQL CLI smoke passed (anonymous count 0).
 
 - 2026-12-26 TASK-8 complete. GSD-01 passed. Backend pytest 146 passed, 10 warnings. Ruff, mypy and isolated Uvicorn smoke passed (health, calendar, full prose and retryable 503 on JSON and SSE). No stale model references. UI-only Playwright scripts do not assert the backend contract and were not run.
 

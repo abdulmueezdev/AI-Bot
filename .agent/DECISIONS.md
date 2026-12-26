@@ -11,3 +11,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [ ] low | TASK-5 | Reuse GEMINI_API_KEY for AI Studio and allow blank GOOGLE_MODEL to skip chat there — preserves the existing Google credential contract (alternative: require a separate chat key)
 - [ ] low | TASK-6 | Require [DONE] for provider stream success — a dropped connection can otherwise look complete (alternative: accept EOF)
 - [ ] low | TASK-7 | Count retrieved episodes and entities and cite distinct prompt source files — separates memory hits from knowledge retrieval without exposing memory text (alternative: count session messages too)
+- [ ] low | TASK-9 | Use a caller-supplied stable chunk_key primary key — source and chunk position survive content corrections (alternative: content hash)
