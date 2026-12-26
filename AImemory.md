@@ -85,7 +85,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-18 Resume rate-limited Gemini document embedding
   - [x] TASK-19 Commit and resume CPU ingestion without duplicates
   - [x] TASK-20 Replay fifty documents through the dry run
-- [ ] GSD-04
+- [x] GSD-04
   - [x] TASK-21 Embed queries and episodes without awaiting a generator
   - [x] TASK-22 Retrieve public evidence with the new RRF RPC
   - [x] TASK-23 Rerank forty candidates into six cited passages
@@ -95,7 +95,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-27 Extract memory immediately after a completed reply
   - [x] TASK-28 Let owners review memories and rate messages
   - [x] TASK-29 Combine parallel retrieval and temporal cues in both transports
-  - [ ] TASK-30 Prove private recall and temporal safety over HTTP
+  - [x] TASK-30 Prove private recall and temporal safety over HTTP
 - [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
 - [ ] GSD-06
   - [ ] TASK-31 Build validated CPU-only SFT splits
@@ -166,6 +166,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-28 complete. Added migration 005_chat_message_records.sql (insert-only owner RLS), owner_service.py and GET /api/memories, DELETE /api/memories/{memory_id}, POST /api/feedback (forbidding client snapshots, hiding foreign IDs as 404). Backend pytest 253 passed, 28 warnings. Ruff, mypy and owner API + PostgreSQL RLS smoke (4 passed) passed.
 
 - 2026-12-26 TASK-29 complete. Gathered temporal guard, public RAG+reranker, private memory and calendar concurrently via asyncio.gather; added reverse-priority prompt trimming preserving identity, temporal cue and query with exact surviving citations and memory_hits_used. Backend pytest 259 passed, 36 warnings. Ruff, mypy and parallel pipeline smoke (6 passed) passed.
+
+- 2026-12-26 TASK-30 complete. GSD-04 passed end-to-end over HTTP and isolated PostgreSQL RLS (migrations 001/002/005): RRF+CF reranker and 429 fallback, temporal safety, 30-day decay and 90-day TTL, immediate async INVALIDATE with 512d episode embed, two-user isolation, owner delete/feedback and stateless legacy chat. Backend pytest 261 passed, 36 warnings. Ruff, mypy (15 files) and isolated Uvicorn smoke passed.
 
 # Archive
 

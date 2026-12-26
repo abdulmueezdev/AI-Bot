@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:47 UTC
-**Tasks Completed:** 29
-**Current Task:** TASK-29 Complete
+**Last Updated:** 2026-12-26 18:49 UTC
+**Tasks Completed:** 30
+**Current Task:** TASK-30 Complete (GSD-04 Complete)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-30 complete. GSD-04 passed. Added backend/tests/test_e2e_gsd04.py verifying HTTP JSON/SSE transports, real isolated PostgreSQL RLS (migrations 001/002/005), RRF+CF reranker & 429 fallback, post-June 1924 temporal guard, 30-day decay/90-day TTL, immediate async INVALIDATE + 512d episode embed, two-user isolation, owner delete/feedback and legacy compatibility. Backend pytest 261 passed, 36 warnings. Ruff, mypy (15 files) and Uvicorn smoke (health=200, calendar=200, memories=401, delete=401, feedback=401, session_end=401, bad_bearer=401, x_user_id=403, body_user_id=422) passed.
 
 - 2026-12-26 TASK-29 complete. Refactored orchestrator._prepare to run temporal guard, public RAG+reranker, private memory load_private_context and calendar concurrently via asyncio.gather; added reverse-priority prompt trimming in prompt_builder.py protecting identity, temporal cue and query with exact surviving citations and memory_hits_used; finalized SSE contract in AImemory.md Section 2. Backend pytest 259 passed, 36 warnings. Ruff, mypy and parallel pipeline smoke (6 passed) passed.
 
