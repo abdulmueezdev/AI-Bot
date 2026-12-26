@@ -23,6 +23,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Public read RPC `public.hybrid_search_kafka(query_text text, query_embedding extensions.halfvec(512), match_count integer DEFAULT 10)` runs as caller (anon or authenticated). NULL disables either search channel. Returns chunk_key, domain, context_header and content (text), era_year (integer) and score (double precision). Each channel contributes 1/(60 + one-based rank) for up to 80 candidates. Order by descending score then ascending chunk_key. Count clamps to 0–80, NULL defaults to 10.
 - `vector_store.query("alucard", ...)` calls `hybrid_search_kafka` with compact 512d finite vectors (rejects non-512d with `ValueError`), defaults `match_count` to 40 (clamped 0–80), sorts ties by descending score then ascending `chunk_key`, preserves provenance (`chunk_key`, `domain`, `era_year`, `context_header`, `source_file`, `rrf_rank`, `rrf_score`, `retrieval_mode="hybrid_rrf"`), and bypasses legacy cosine threshold filtering. `get_collection_count("alucard")` uses exact `HEAD` count on `knowledge_chunks`. Non-Kafka clones remain on legacy `documents` / `match_documents`.
 - Stage-2 reranking (`backend/app/reranker.py`) sends up to 40 public passage candidates (excluding `user_id`/`private` metadata) to Workers AI `@cf/baai/bge-reranker-base` with a bounded timeout (`reranker_timeout_seconds`, default 5.0s), returning top 6 cited passages mapped by candidate index. Absent credentials make zero remote calls; HTTP errors, timeouts, duplicate or malformed indices fall back to RRF order.
+- Pure-Python temporal guard (`backend/app/temporal_guard.py`) detects years `1925`–`2199`, July–December 1924 date forms, and curated post-1924 entities with `<50 ms` latency (no I/O or classifiers). `build_prompt()` appends `[TEMPORAL_BOUNDARY: ...]` to `system_prompt` only on positive matches.
 
 - Migration 002 creates public.user_memories with UUID id, user_id defaulting to auth.uid(), required content, valid_from (default now), nullable valid_to, confidence (0–1, default 1) and optional extensions.halfvec(512) embedding. Authenticated owners alone have client CRUD access. Anonymous accounts may hold 200 active rows (valid_to IS NULL). Inserts, transfers and reactivations targeting active anonymous rows require PostgreSQL read committed semantics.
 
@@ -81,7 +82,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-21 Embed queries and episodes without awaiting a generator
   - [x] TASK-22 Retrieve public evidence with the new RRF RPC
   - [x] TASK-23 Rerank forty candidates into six cited passages
-  - [ ] TASK-24 Detect post-June 1924 questions within 50 ms
+  - [x] TASK-24 Detect post-June 1924 questions within 50 ms
   - [ ] TASK-25 Bind private operations to the verified JWT subject
   - [ ] TASK-26 Read active facts, decayed episodes and relationship state
   - [ ] TASK-27 Extract memory immediately after a completed reply
@@ -146,6 +147,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-22 complete. Routed alucard retrieval through hybrid_search_kafka (512d, default 40, deterministic ties and provenance) and health counts to knowledge_chunks; legacy clones stay on match_documents. Backend pytest 168 passed, 10 warnings. Ruff, mypy and isolated PostgreSQL RPC smoke (3 passed) passed.
 
 - 2026-12-26 TASK-23 complete. Added Workers AI @cf/baai/bge-reranker-base stage-2 reranker (top-40 public candidates to top-6 cited passages, bounded timeout, zero remote calls without creds, RRF fallback on errors/malformed/duplicate indices). Backend pytest 184 passed, 10 warnings. Ruff, mypy and offline MockTransport smoke passed.
+
+- 2026-12-26 TASK-24 complete. Added pure-Python temporal_guard.py (1925-2199, July-Dec 1924, curated entities) and prompt_builder cue injection on positive matches only. Backend pytest 227 passed, 10 warnings. Ruff, mypy and warmed latency smoke (max 0.929 ms < 50 ms) passed.
 
 # Archive
 

@@ -28,6 +28,7 @@ import structlog
 import tiktoken
 
 from app.config import get_settings
+from app.temporal_guard import check_temporal_boundary
 from app.vector_store import RetrievalResult
 
 logger = structlog.get_logger(__name__)
@@ -252,6 +253,7 @@ def build_prompt(
     entity_context: list[dict[str, str]] | None = None,
     dialectic_context: list[str] | None = None,
     inject_calendar: bool | None = None,
+    temporal_cue: str | None = None,
 ) -> PromptResult:
     """Assemble the full prompt with strict token budgeting."""
     breakdown = TokenBreakdown()
@@ -272,6 +274,15 @@ def build_prompt(
 
     if few_shot_block:
         system_prompt += "\n\n" + few_shot_block
+
+    resolved_cue = (
+        check_temporal_boundary(query).system_cue
+        if temporal_cue is None
+        else (temporal_cue or None)
+    )
+    if resolved_cue:
+        system_prompt += "\n\n" + resolved_cue
+        breakdown.identity = count_tokens(system_prompt) - breakdown.few_shot
 
     # ── Block 8: User Query ───────────────────────────────────────────
     query_section = QUERY_TEMPLATE.format(query=query)

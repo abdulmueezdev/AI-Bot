@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:26 UTC
-**Tasks Completed:** 23
-**Current Task:** TASK-23 Complete
+**Last Updated:** 2026-12-26 18:30 UTC
+**Tasks Completed:** 24
+**Current Task:** TASK-24 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-24 complete. Added backend/app/temporal_guard.py (pure-Python post-June 1924 regex, month checks, curated entity set, zero I/O/classifiers) and wired [TEMPORAL_BOUNDARY: ...] system cue injection into prompt_builder.py on positive matches only. Backend pytest 227 passed, 10 warnings. Ruff, mypy and warmed latency smoke (max 0.929 ms < 50 ms) passed.
 
 - 2026-12-26 TASK-23 complete. Added backend/app/reranker.py (@cf/baai/bge-reranker-base, top-40 public candidates to top-6 cited passages, bounded timeout, private metadata excluded, zero HTTP calls without creds, strict index validation with RRF fallback). Backend pytest 184 passed, 10 warnings. Ruff, mypy and offline MockTransport smoke passed.
 
