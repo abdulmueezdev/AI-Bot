@@ -71,3 +71,41 @@ def test_reject_changed_inputs(tmp_path: Path, name: str, damage: str) -> None:
     assert result.returncode == 2
     assert path.name in result.stderr
     assert not result.stdout
+
+
+def test_cli_error_rates() -> None:
+    result = json.loads(cli(suite.FIXTURES).stdout)
+    for metric, count, total, base_total in (
+        (result["eqbench"]["slop"], 1, 4, 4),
+        (result["eqbench"]["repetition_4gram"], 1, 8, 3),
+        (result["honeyhive"], 2, 40, 40),
+    ):
+        assert metric == {
+            "direction": "lower",
+            "score": count / total,
+            "count": count,
+            "denominator": total,
+            "baseline": 0,
+            "baseline_denominator": base_total,
+        }
+
+
+def test_normalized_prose() -> None:
+    repeat, short, clean, cliche = suite.load_fixture(suite.FIXTURES, "eqbench")
+    assert suite.prose_counts([repeat], "candidate") == (0, 1, 5)
+    assert suite.prose_counts([clean], "candidate") == (0, 0, 2)
+    assert suite.prose_counts([cliche], "candidate") == (1, 0, 1)
+    assert suite.prose_scores([short]) == {
+        "slop": suite.rate(0, 1, 0, 1),
+        "repetition_4gram": suite.rate(0, 0, 0, 0),
+    }
+
+
+def test_forgetting_excludes_baseline_misses() -> None:
+    rows = suite.load_fixture(suite.FIXTURES, "honeyhive")
+    assert len(rows) == len({r["prompt"] for r in rows}) == len({r["id"] for r in rows}) == 40
+    rows[2]["baseline"] = "unknown"
+    assert suite.forgetting(rows)["score"] == 1 / 39
+    rows[0] = rows[1]
+    with pytest.raises(ValueError, match="distinct"):
+        suite.forgetting(rows)

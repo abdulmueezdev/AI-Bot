@@ -28,3 +28,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [ ] low | TASK-31 | Map 45/25/15/5/10 to persona dialogue, letters, diaries, literary QA and protective scenes across the corpus — PRD leaves labels open and whole sources may vary in size (alternative: require identical ratios within every split)
 - [ ] low | TASK-32 | Reject examples over 2048 tokens and verify packed labels against complete turns — truncation could remove assistant targets (alternative: split long conversations at turn boundaries)
 - [ ] low | TASK-36 | Use original Kafka prompts with 25 year and 25 entity cases and synthetic 1–5 persona ratings — covers both guard triggers equally without external datasets (alternative: weight by observed traffic)
+- [ ] low | TASK-37 | Use original synthetic examples with one target phrase per response and pooled excess four-grams — deterministic offline scoring without an external judge (alternative: judge-rated slop).

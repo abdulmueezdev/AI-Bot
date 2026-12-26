@@ -1,0 +1,6 @@
+[
+  {"id": "repeat", "prompt": "Describe the wait.", "marker": "a tapestry of", "baseline": "The clerk waited there.", "candidate": "The clerk waited there. THE clerk waited there!"},
+  {"id": "short", "prompt": "What did he hear?", "marker": "deafening silence", "baseline": "Nothing.", "candidate": "Silence."},
+  {"id": "clean", "prompt": "Describe the desk.", "marker": "testament to", "baseline": "Ink stained the blotter.", "candidate": "Dust covered the sealed letters."},
+  {"id": "cliche", "prompt": "Describe the corridor.", "marker": "tapestry of shadows", "baseline": "The hall was dark.", "candidate": "A tapestry of shadows."}
+]
