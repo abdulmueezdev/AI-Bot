@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 17:55 UTC
-**Tasks Completed:** 20
-**Current Task:** TASK-20 Complete
+**Last Updated:** 2026-12-26 18:23 UTC
+**Tasks Completed:** 21
+**Current Task:** TASK-21 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-21 complete. Locked embedder and config defaults to gemini-embedding-001 (512d), validated task types and finite 512d responses, fixed async generator iteration in memory_manager._store_episodic_memory. Backend pytest 164 passed, 10 warnings. Ruff, mypy (via python -m mypy) and offline mocked-SDK smoke passed (query/doc modes, 512d, no TypeError).
 
 - 2026-12-26 TASK-20 complete. GSD-03 CLI replay accepted 46 of 50 inputs across three layers. Identical rows after lost acknowledgment and 25,000-row pause. ETL pytest twice, each 25 passed, 1 warning. Backend pytest 151 passed, 10 warnings. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 

@@ -42,3 +42,33 @@ def test_ingestion_state_preservation_on_exit(mock_settings):
     assert "last_file" in state
     assert "date" in state
     assert state["date"] == datetime.date.today().isoformat()
+
+
+def test_ingestion_uses_real_embed_texts_document_mode(mock_settings):
+    import asyncio
+
+    mock_emb = MagicMock()
+    mock_emb.values = [0.5] * 512
+    mock_resp = MagicMock()
+    mock_resp.embeddings = [mock_emb]
+    mock_sdk = MagicMock()
+    mock_sdk.models.embed_content.return_value = mock_resp
+
+    added_embeddings: list[list[float]] = []
+
+    async def fake_add_documents(*args, **kwargs):
+        added_embeddings.extend(kwargs["embeddings"])
+        return len(kwargs["embeddings"])
+
+    with (
+        patch("app.embedder._get_client", return_value=mock_sdk),
+        patch("app.ingest.add_documents", side_effect=fake_add_documents),
+    ):
+        stats = asyncio.run(ingest_clone_data("test_clone"))
+
+    call_kwargs = mock_sdk.models.embed_content.call_args.kwargs
+    assert call_kwargs["model"] == "gemini-embedding-001"
+    assert call_kwargs["config"].task_type == "RETRIEVAL_DOCUMENT"
+    assert call_kwargs["config"].output_dimensionality == 512
+    assert stats.chunks_created >= 1
+    assert len(added_embeddings[0]) == 512

@@ -346,12 +346,14 @@ class MemoryManager:
         try:
             from app.embedder import embed_texts
 
-            # Embed the summary
-            embeddings = await embed_texts(
+            embeddings: list[list[float]] = []
+            async for batch_embeddings, _ in embed_texts(
                 [summary], clone_id=clone_id, task_type="RETRIEVAL_DOCUMENT"
-            )
+            ):
+                embeddings.extend(batch_embeddings)
+            if not embeddings:
+                raise RuntimeError("No embeddings returned for episodic summary.")
 
-            # Import Supabase client from vector_store
             from app.vector_store import _get_client
 
             client = _get_client()

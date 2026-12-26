@@ -7,15 +7,16 @@ unticked `high` decisions pile up (`--max-open-decisions`, default 3).
 Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 
 ## Open
-- [ ] low | TASK-4 | Use one attempt per provider and Settings for generation defaults — immediate failover bounds calls and avoids stale clone overrides (alternative: retry each provider first)
-- [ ] low | TASK-5 | Reuse GEMINI_API_KEY for AI Studio and allow blank GOOGLE_MODEL to skip chat there — preserves the existing Google credential contract (alternative: require a separate chat key)
-- [ ] low | TASK-6 | Require [DONE] for provider stream success — a dropped connection can otherwise look complete (alternative: accept EOF)
-- [ ] low | TASK-7 | Count retrieved episodes and entities and cite distinct prompt source files — separates memory hits from knowledge retrieval without exposing memory text (alternative: count session messages too)
-- [ ] low | TASK-9 | Use a caller-supplied stable chunk_key primary key — source and chunk position survive content corrections (alternative: content hash)
-- [ ] low | TASK-10 | Limit each search channel and results to 80 to match the HNSW search budget (alternative: unbounded lexical candidates)
-- [ ] low | TASK-11 | Require read committed semantics for anonymous capacity checks — a fixed snapshot can miss commits after waiting on the owner lock (alternative: maintain per-account counters)
-- [ ] low | TASK-12 | Scope feedback UUIDs to the owner and restrict client reads to metadata — prevents cross-owner ID conflicts and snapshot disclosure (alternative: globally unique message IDs)
+- [x] low | TASK-4 | Use one attempt per provider and Settings for generation defaults — immediate failover bounds calls and avoids stale clone overrides (alternative: retry each provider first)
+- [x] low | TASK-5 | Reuse GEMINI_API_KEY for AI Studio and allow blank GOOGLE_MODEL to skip chat there — preserves the existing Google credential contract (alternative: require a separate chat key)
+- [x] low | TASK-6 | Require [DONE] for provider stream success — a dropped connection can otherwise look complete (alternative: accept EOF)
+- [x] low | TASK-7 | Count retrieved episodes and entities and cite distinct prompt source files — separates memory hits from knowledge retrieval without exposing memory text (alternative: count session messages too)
+- [x] low | TASK-9 | Use a caller-supplied stable chunk_key primary key — source and chunk position survive content corrections (alternative: content hash)
+- [x] low | TASK-10 | Limit each search channel and results to 80 to match the HNSW search budget (alternative: unbounded lexical candidates)
+- [x] low | TASK-11 | Require read committed semantics for anonymous capacity checks — a fixed snapshot can miss commits after waiting on the owner lock (alternative: maintain per-account counters)
+- [x] low | TASK-12 | Scope feedback UUIDs to the owner and restrict client reads to metadata — prevents cross-owner ID conflicts and snapshot disclosure (alternative: globally unique message IDs)
 - [x] low | TASK-15 | Pin reviewed edition bytes separately from stable source IDs — a changed translation needs fresh review even at the same URL (alternative: trust URL alone).
 - [x] low | TASK-17 | Require caller-supplied table and index growth below 200,000,000 total bytes to avoid undercounting storage (alternative: estimate from source files).
 - [x] low | TASK-18 | Reserve UTF-8 byte estimates plus overhead and count attempts for a rolling day to avoid tokenizer and reset-time assumptions (alternative: local token counts and calendar days).
-- [ ] low | TASK-19 | Serialize batch capacity checks and stable-key writes in one service-role RPC — concurrent clients can race between separate reads and writes (alternative: client-side capacity check).
+- [x] low | TASK-19 | Serialize batch capacity checks and stable-key writes in one service-role RPC — concurrent clients can race between separate reads and writes (alternative: client-side capacity check).
+- [ ] low | TASK-21 | Lock embedder.py to gemini-embedding-001 at 512d regardless of stale env overrides — prevents silent 768d/512d mismatch against halfvec(512) (alternative: read model and dimension from Settings at call time)

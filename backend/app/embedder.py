@@ -8,19 +8,23 @@ Uses the new `google-genai` SDK.
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from typing import AsyncGenerator
 
+import structlog
 import tiktoken
 from google import genai
 from google.genai import types
-import structlog
 
 from app.config import get_settings
 
 logger = structlog.get_logger(__name__)
 
-# Module-level client (initialized on first use)
+EMBEDDING_MODEL = "gemini-embedding-001"
+EMBEDDING_DIMENSIONS = 512
+VALID_TASK_TYPES = frozenset({"RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY"})
+
 _client: genai.Client | None = None
 _embedding_cache: dict[str, list[float]] = {}
 MAX_CACHE_SIZE = 1000
@@ -55,8 +59,12 @@ async def embed_texts(
     Raises:
         RuntimeError: If all retry attempts are exhausted.
     """
+    if task_type not in VALID_TASK_TYPES:
+        raise ValueError(f"Unsupported embedding task_type: {task_type}")
     if not texts:
         return
+    if any(not isinstance(text, str) or not text.strip() for text in texts):
+        raise ValueError("Embedding texts must be non-empty strings")
 
     # Process in batches of 15
     batch_size = 15
@@ -107,19 +115,23 @@ async def embed_query(
     Returns:
         Embedding vector as a list of floats.
     """
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("Query must not be empty")
     if query in _embedding_cache:
-        return _embedding_cache[query]
+        return list(_embedding_cache[query])
 
     async for results, _ in embed_texts(
         [query],
         clone_id=clone_id,
         task_type="RETRIEVAL_QUERY",
     ):
-        embedding = results[0]
+        if not results:
+            raise RuntimeError("No embeddings returned for query.")
+        embedding = list(results[0])
         if len(_embedding_cache) >= MAX_CACHE_SIZE:
             _embedding_cache.pop(next(iter(_embedding_cache)))
         _embedding_cache[query] = embedding
-        return embedding
+        return list(embedding)
 
     raise RuntimeError("No embeddings returned for query.")
 
@@ -162,23 +174,33 @@ async def _embed_batch_with_retry(
 
 def _do_embed(texts: list[str], *, task_type: str) -> list[list[float]]:
     """Synchronous embedding call for use in thread pool."""
-    settings = get_settings()
+    if task_type not in VALID_TASK_TYPES:
+        raise ValueError(f"Unsupported embedding task_type: {task_type}")
     client = _get_client()
 
-    model = "gemini-embedding-001"
-
     result = client.models.embed_content(
-        model=model,
+        model=EMBEDDING_MODEL,
         contents=texts,  # type: ignore[arg-type]
         config=types.EmbedContentConfig(
             task_type=task_type,
-            output_dimensionality=settings.embedding_dimensions,
+            output_dimensionality=EMBEDDING_DIMENSIONS,
         ),
     )
 
-    if not result.embeddings:
-        return []
+    embeddings = getattr(result, "embeddings", None)
+    if not embeddings or len(embeddings) != len(texts):
+        raise RuntimeError("Malformed embedding response")
 
-    from typing import cast
+    validated: list[list[float]] = []
+    for emb in embeddings:
+        values = getattr(emb, "values", None)
+        if not isinstance(values, (list, tuple)) or len(values) != EMBEDDING_DIMENSIONS:
+            raise RuntimeError("Malformed embedding response")
+        if any(
+            not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v)
+            for v in values
+        ):
+            raise RuntimeError("Malformed embedding response")
+        validated.append([float(v) for v in values])
 
-    return [cast(list[float], emb.values) for emb in result.embeddings]
+    return validated

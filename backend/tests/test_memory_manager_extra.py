@@ -71,14 +71,52 @@ class TestMemoryManagerExtra:
         assert res == []
 
     @patch("app.vector_store._get_client")
-    @patch("app.embedder.embed_texts", new_callable=AsyncMock)
-    async def test_store_episodic_memory(self, mock_embed, mock_client) -> None:
+    async def test_store_episodic_memory(self, mock_client) -> None:
         mm = MemoryManager()
-        mock_embed.return_value = [[0.1, 0.2]]
         mock_db = MagicMock()
         mock_client.return_value = mock_db
-        await mm._store_episodic_memory("alucard", "sess1", "Summ", 1)
+
+        async def _fake_embed_texts(*args, **kwargs):
+            assert kwargs.get("task_type") == "RETRIEVAL_DOCUMENT"
+            yield [[0.1] * 512], 4
+
+        with patch("app.embedder.embed_texts", side_effect=_fake_embed_texts):
+            await mm._store_episodic_memory("alucard", "sess1", "Summ", 1)
+
         mock_db.table.assert_called_with("episodic_memory")
+        inserted = mock_db.table.return_value.insert.call_args.args[0]
+        import json
+
+        assert len(json.loads(inserted["embedding"])) == 512
+
+    @patch("app.vector_store._get_client")
+    @patch("app.embedder._get_client")
+    async def test_store_episodic_memory_with_real_async_generator(
+        self, mock_gemini_client, mock_db_client
+    ) -> None:
+        import json
+
+        mm = MemoryManager()
+        mock_db = MagicMock()
+        mock_db_client.return_value = mock_db
+
+        mock_emb = MagicMock()
+        mock_emb.values = [0.25] * 512
+        mock_resp = MagicMock()
+        mock_resp.embeddings = [mock_emb]
+        mock_sdk = MagicMock()
+        mock_sdk.models.embed_content.return_value = mock_resp
+        mock_gemini_client.return_value = mock_sdk
+
+        await mm._store_episodic_memory("alucard", "sess1", "Summary text", 2)
+
+        call_kwargs = mock_sdk.models.embed_content.call_args.kwargs
+        assert call_kwargs["model"] == "gemini-embedding-001"
+        assert call_kwargs["config"].task_type == "RETRIEVAL_DOCUMENT"
+        assert call_kwargs["config"].output_dimensionality == 512
+        mock_db.table.assert_called_with("episodic_memory")
+        inserted = mock_db.table.return_value.insert.call_args.args[0]
+        assert len(json.loads(inserted["embedding"])) == 512
 
     @patch("app.vector_store._get_client")
     async def test_get_entity_context(self, mock_client) -> None:

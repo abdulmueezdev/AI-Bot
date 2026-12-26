@@ -50,11 +50,11 @@ class Settings(BaseSettings):
         description="Fallback OpenRouter model identifier",
     )
     embedding_model: str = Field(
-        default="gemini-embedding-2",
+        default="gemini-embedding-001",
         description="Gemini embedding model identifier",
     )
     embedding_dimensions: int = Field(
-        default=768,
+        default=512,
         description="Output dimensionality for embeddings",
     )
 

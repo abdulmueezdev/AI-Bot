@@ -34,7 +34,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 ## 3. Model/Corpus Registry
 
-- Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-2` (768 dimensions). Provider availability unverified.
+- Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-001` (512 dimensions). Provider availability unverified.
 - Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
 
 - Layer A/B candidates in scripts/etl/ingest_pre1924.py require edition rights, attribution, content era and reviewed byte digest. No production bytes approved. Synthetic fixture only.
@@ -76,7 +76,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-19 Commit and resume CPU ingestion without duplicates
   - [x] TASK-20 Replay fifty documents through the dry run
 - [ ] GSD-04
-  - [ ] TASK-21 Embed queries and episodes without awaiting a generator
+  - [x] TASK-21 Embed queries and episodes without awaiting a generator
   - [ ] TASK-22 Retrieve public evidence with the new RRF RPC
   - [ ] TASK-23 Rerank forty candidates into six cited passages
   - [ ] TASK-24 Detect post-June 1924 questions within 50 ms
@@ -138,6 +138,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-19 complete. CLI replay after lost acknowledgment matched clean PostgreSQL rows. Dry-run isolation and capacity pause passed. Backend pytest 151 passed, 10 warnings. ETL pytest 24 passed, 1 warning. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-20 complete. GSD-03 CLI replay accepted 46 of 50 inputs across three layers. Identical rows after lost acknowledgment and 25,000-row pause. ETL pytest twice, each 25 passed, 1 warning. Backend pytest 151 passed, 10 warnings. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
+
+- 2026-12-26 TASK-21 complete. Locked embedder and config defaults to gemini-embedding-001 (512d), enforced RETRIEVAL_QUERY/RETRIEVAL_DOCUMENT and strict response checks, and fixed async generator iteration in memory_manager._store_episodic_memory. Backend pytest 164 passed, 10 warnings. Ruff, mypy and offline SDK smoke passed.
 
 # Archive
 
