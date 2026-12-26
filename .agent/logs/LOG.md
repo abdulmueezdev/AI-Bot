@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 17:37 UTC
-**Tasks Completed:** 15
-**Current Task:** TASK-15 Complete
+**Last Updated:** 2026-12-26 17:41 UTC
+**Tasks Completed:** 16
+**Current Task:** TASK-16 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-16 complete. Dry run accepted 12 Britannica sections across both editions and one Kafka fixture. Excluded, missing and unknown metadata cases rejected. Backend pytest 150 passed, 10 warnings. ETL pytest 8 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 - 2026-12-26 TASK-15 complete. Source review CLI accepted 1 fixture and withheld 25 unverified candidates. Backend pytest 150 passed, 10 warnings. ETL pytest 6 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 

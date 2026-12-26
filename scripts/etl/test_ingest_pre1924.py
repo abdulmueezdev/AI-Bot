@@ -5,7 +5,14 @@ from pathlib import Path
 import httpx
 import pytest
 
-from ingest_pre1924 import CATALOG, KAFKA, Source, clone_sources, select
+from ingest_pre1924 import (
+    CATALOG,
+    KAFKA,
+    Source,
+    clone_sources,
+    section_fixtures,
+    select,
+)
 
 
 def fixture(path: Path, raw: bytes) -> Source:
@@ -87,3 +94,59 @@ def test_clone_quarantine(tmp_path: Path) -> None:
     sources = list(clone_sources(tmp_path))
     assert [row.source_id for row in sources] == ["clone/kafka-reads-plato"] * 2
     assert select(sources)[1] == {"unverified": 2}
+
+
+def test_reviewed_sections() -> None:
+    rows = list(section_fixtures())
+    accepted, counts = select(rows)
+    assert counts == {
+        "accepted": 12,
+        "excluded": 1,
+        "invalid_section": 1,
+        "unknown_topic": 1,
+    }
+    assert {(s.edition, s.era_year, s.topics, body) for s, body in accepted} == {
+        (edition, year, (topic,), "A synthetic encyclopedia section.")
+        for edition, year in [
+            ("britannica11/eb1911", 1911),
+            ("Britannica 12th supplement", 1922),
+        ]
+        for topic in [
+            "Technology",
+            "Science",
+            "Philosophy",
+            "Classical History",
+            "Law",
+            "Central Europe",
+        ]
+    }
+
+
+def test_section_rejections() -> None:
+    row = next(iter(section_fixtures()))
+    assert select(
+        [
+            replace(row, section="Science / RACIAL-ethnography"),
+            replace(row, topics=("Law", "Racial Ethnography")),
+            replace(row, topics=()),
+            replace(row, topics=("Law", "Other")),
+            replace(row, edition="Unknown"),
+            replace(row, publication_year=1922),
+            replace(row, era_year=1912),
+            replace(row, era_year=1925),
+            replace(row, era_year=None),
+            replace(row, reviewed_sha256="wrong"),
+            replace(row, rights_evidence=""),
+        ]
+    ) == (
+        [],
+        {
+            "excluded": 2,
+            "unknown_topic": 2,
+            "invalid_section": 2,
+            "era_conflict": 1,
+            "later_content": 1,
+            "undated": 1,
+            "unverified": 2,
+        },
+    )

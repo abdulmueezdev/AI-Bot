@@ -2,10 +2,11 @@
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 
@@ -30,10 +31,33 @@ class Source:
     location: str
     # Only pin bytes after checking the edition, translation and complete content.
     reviewed_sha256: str = ""
+    section: str = ""
+    topics: tuple[str, ...] = ()
 
 
 KAFKA = "kafka_canon"
 CLASSICAL = "classical_antiquity"
+ENCYCLOPEDIA = "era_encyclopedia"
+EDITIONS = {"britannica11/eb1911": 1911, "Britannica 12th supplement": 1922}
+POLICY = json.loads(Path(__file__).with_name("topics.json").read_text(encoding="utf-8"))
+
+
+def section_rejection(source: Source) -> str | None:
+    """Check one reviewed section per manifest row before fetching bytes."""
+    year = EDITIONS.get(source.edition)
+    if not year or year != source.publication_year or not source.section.strip():
+        return "invalid_section"
+    if source.era_year is None or not 1 <= source.era_year <= year:
+        return "era_conflict"
+    for label in (source.section, *source.topics):
+        normalized = " ".join(re.findall(r"[a-z]+", label.casefold()))
+        if any(term.casefold() in normalized for term in POLICY["excluded"]):
+            return "excluded"
+    if not source.topics or any(t not in POLICY["allowed"] for t in source.topics):
+        return "unknown_topic"
+    return None
+
+
 CATALOG = (
     Source(
         "castle-muir",
@@ -158,13 +182,18 @@ def select(
                 )
             )
             or not source.publication_year
-            or source.domain not in {KAFKA, CLASSICAL}
+            or source.domain not in {KAFKA, CLASSICAL, ENCYCLOPEDIA}
         ):
             counts["unverified"] += 1
             continue
         if source.era_year is None:
             counts["undated"] += 1
             continue
+        if source.domain == ENCYCLOPEDIA:
+            reason = section_rejection(source)
+            if reason:
+                counts[reason] += 1
+                continue
         try:
             if source.location.startswith("https://"):
                 if fetch is None:
@@ -202,6 +231,32 @@ def select(
     return accepted, counts
 
 
+def section_fixtures() -> Iterable[Source]:
+    """Exercise both editions and rejected metadata without network access."""
+    sections = []
+    for edition, year in EDITIONS.items():
+        for topic in POLICY["allowed"]:
+            sample = Source(
+                f"{year}-{topic}",
+                ENCYCLOPEDIA,
+                edition,
+                "Project fixture",
+                year,
+                year,
+                "Original test text",
+                str(Path(__file__).with_name("section.txt")),
+                "77d579a1b7d82c493cce7ba55da57b095c4d8abd10ba63f3dcdd0f2cd3740dea",
+                topic,
+                (topic,),
+            )
+            sections.append(sample)
+    yield from sections
+    sample = sections[0]
+    yield replace(sample, source_id="mixed", topics=("Science", "Colonial Ethnography"))
+    yield replace(sample, source_id="missing", section="")
+    yield replace(sample, source_id="unknown", topics=("Politics",))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", required=True)
@@ -220,6 +275,7 @@ if __name__ == "__main__":
                 "Original test text",
                 str(Path(__file__).with_name("sample.txt")),
                 "53c20e6fa6e75b440f07e4cc2e91177bcacdccb08388dd94dd4fcc4dd48b2165",
-            )
+            ),
+            *section_fixtures(),
         ]
     print(json.dumps(select(candidates)[1], sort_keys=True))

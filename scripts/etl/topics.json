@@ -1,0 +1,4 @@
+{
+  "allowed": ["Technology", "Science", "Philosophy", "Classical History", "Law", "Central Europe"],
+  "excluded": ["Colonial Ethnography", "Racial Ethnography"]
+}

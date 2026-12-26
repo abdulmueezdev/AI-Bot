@@ -37,6 +37,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Layer A/B candidates in scripts/etl/ingest_pre1924.py require edition rights, attribution, content era and reviewed byte digest. No production bytes approved. Synthetic fixture only.
 
+- Layer C uses one reviewed section per Source with exact topics from scripts/etl/topics.json. britannica11/eb1911 and Britannica 12th supplement require publication years 1911 and 1922 respectively. Only synthetic sections verified.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -62,7 +64,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-14 Verify the full storage contract under real policies
 - [ ] GSD-03
   - [x] TASK-15 Select verified Kafka and classical sources
-  - [ ] TASK-16 Restrict encyclopedia ingestion by topic and era
+  - [x] TASK-16 Restrict encyclopedia ingestion by topic and era
   - [ ] TASK-17 Produce deterministic chunks within both capacity limits
   - [ ] TASK-18 Resume rate-limited Gemini document embedding
   - [ ] TASK-19 Commit and resume CPU ingestion without duplicates
@@ -120,6 +122,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-14 complete. Both migrations replayed without row changes across six tables. RPC, RLS, cap, grants and keepalive passed. Backend pytest 150 passed, 10 warnings, 0 skipped. Ruff, mypy and disposable psql smoke passed.
 
 - 2026-12-26 TASK-15 complete. Source review CLI accepted 1 fixture and withheld 25 unverified candidates. Backend pytest 150 passed, 10 warnings. ETL pytest 6 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
+
+- 2026-12-26 TASK-16 complete. Dry run accepted 12 Britannica sections across both editions and one Kafka fixture. Excluded, missing and unknown metadata cases rejected. Backend pytest 150 passed, 10 warnings. ETL pytest 8 passed. Ruff, mypy, py_compile and isolated Uvicorn health smoke passed.
 
 # Archive
 
