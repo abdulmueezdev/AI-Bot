@@ -17,6 +17,6 @@ frontend/             Next.js client
 scripts/              Repository maintenance and smoke checks
   etl/                CPU source review, storage.py ingestion and README.md commands, embedding.py quota and resume, chunks.py windows and capacity, topics.json policy and dry-run fixtures
   office/             Document tools
-training/             CPU SFT dataset builder and synthetic split tests
+training/             CPU SFT builder, packed Gemma trainer and CPU regression tests
 scratch/              Document generation experiments
 ```

@@ -57,6 +57,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - CPU SFT CLI `python training/build_sft_dataset.py INPUT.jsonl NEW_DIR` accepts curated source_id, category and messages (optional system then user/assistant pairs). Outputs train/val/test JSONL with sha256 over trimmed turns. Sources and hashes are disjoint. Corpus mix is persona_dialogue 45%, letters 25%, diaries 15%, literary_qa 5%, character_llm_protective 10% (at least 150). Synthetic fixtures only.
 
+- Offline trainer targets unsloth/gemma-4-12b-it with 4-bit QLoRA, 2048-token packing and validation loss early stopping. CPU configuration smoke via python training/colab_sft_gemma4_12b.py --dry-run.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap. No usage measurements supplied.
@@ -101,7 +103,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
 - [ ] GSD-06
   - [x] TASK-31 Build validated CPU-only SFT splits
-  - [ ] TASK-32 Mask prompt tokens in packed Gemma training
+  - [x] TASK-32 Mask prompt tokens in packed Gemma training
   - [ ] TASK-33 Resume checkpoints and release Colab even on errors
   - [ ] TASK-34 Run the same guarded SFT path from Colab
   - [ ] TASK-35 Verify SFT recovery and masking without consuming credits
@@ -172,6 +174,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-26 TASK-30 complete. GSD-04 passed end-to-end over HTTP and isolated PostgreSQL RLS (migrations 001/002/005): RRF+CF reranker and 429 fallback, temporal safety, 30-day decay and 90-day TTL, immediate async INVALIDATE with 512d episode embed, two-user isolation, owner delete/feedback and stateless legacy chat. Backend pytest 261 passed, 36 warnings. Ruff, mypy (15 files) and isolated Uvicorn smoke passed.
 
 - 2026-12-27 TASK-31 complete. Built deterministic source-grouped CPU SFT splits with role, mix, provenance and hash validation. Training pytest 10 passed. CLI smoke passed (1200 train, 156 val, 144 test), py_compile, Ruff and mypy passed.
+
+- 2026-12-27 TASK-32 complete. Verified packed assistant-only masks and trainer setup with CPU doubles. Training pytest 14 passed. CLI --dry-run smoke, py_compile, Ruff and mypy passed. No GPU run.
 
 # Archive
 
