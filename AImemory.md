@@ -1,3 +1,93 @@
+# Alucard AI · CTO Ledger
+
+## 1. Non-Negotiable Invariants
+
+- Keep Render Free, hosted inference and $0/month with no payment card. No local runtime models or paid tiers.
+- Preserve the JSON routes below, backend/.env.example names and CLONE_DATA_DIR. Antigravity 2.0 owns frontend/.
+- Require Supabase RLS with `user_id = auth.uid()` for user memory, episodes and feedback. Legacy shared recall remains an audit finding.
+- Never update weights during chat. Weekly offline Colab L4 KTO requires Presidio scrubbing and at least 30% human anchor replay.
+
+## 2. Live API & Schema Contracts
+
+Checkout baseline at 2732bbc. Deployment remains unverified.
+
+- `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number).
+- `GET /health` returns status and version (strings) and clones (clone ID to integer document count). A failed count can return zero.
+- `GET /calendar/status/{persona_id}` returns clone_id and status (strings), cache_age_seconds (number), event_count (integer), last_sync_timestamp and sync_error (nullable strings).
+
+## 3. Model/Corpus Registry
+
+- Settings defaults are Groq `llama-3.3-70b-versatile`, OpenRouter `meta-llama/llama-4-scout-17b-16e-instruct` and `gemini-embedding-2` (768 dimensions). Provider availability unverified.
+- Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
+
+## 4. Colab CU Ledger
+
+200 CU/mo cap. No usage measurements supplied.
+
+## 5. GSD Module Board
+
+- [x] GSD-00 Forensics at 2732bbc
+- [ ] GSD-01
+  - [x] TASK-1 Verify the sandbox and initialize the CTO ledger
+  - [ ] TASK-2 Load the tracked Kafka clone on Render Free
+  - [ ] TASK-3 Let Kafka answer in natural untruncated prose
+  - [ ] TASK-4 Route by provider and preserve retryable failures
+  - [ ] TASK-5 Complete the ordered free provider chain
+  - [ ] TASK-6 Stream real provider deltas safely
+  - [ ] TASK-7 Serve SSE alongside legacy JSON chat
+  - [ ] TASK-8 Prove the chat and Render contract end to end
+- [ ] GSD-02
+  - [ ] TASK-9 Store dated 512d knowledge chunks safely
+  - [ ] TASK-10 Return ranked hybrid corpus matches
+  - [ ] TASK-11 Protect user facts and enforce the anonymous cap
+  - [ ] TASK-12 Isolate episodes, relationships, feedback and failed writes
+  - [ ] TASK-13 Keep the public corpus reachable without inference
+  - [ ] TASK-14 Verify the full storage contract under real policies
+- [ ] GSD-03
+  - [ ] TASK-15 Select verified Kafka and classical sources
+  - [ ] TASK-16 Restrict encyclopedia ingestion by topic and era
+  - [ ] TASK-17 Produce deterministic chunks within both capacity limits
+  - [ ] TASK-18 Resume rate-limited Gemini document embedding
+  - [ ] TASK-19 Commit and resume CPU ingestion without duplicates
+  - [ ] TASK-20 Replay fifty documents through the dry run
+- [ ] GSD-04
+  - [ ] TASK-21 Embed queries and episodes without awaiting a generator
+  - [ ] TASK-22 Retrieve public evidence with the new RRF RPC
+  - [ ] TASK-23 Rerank forty candidates into six cited passages
+  - [ ] TASK-24 Detect post-June 1924 questions within 50 ms
+  - [ ] TASK-25 Bind private operations to the verified JWT subject
+  - [ ] TASK-26 Read active facts, decayed episodes and relationship state
+  - [ ] TASK-27 Extract memory immediately after a completed reply
+  - [ ] TASK-28 Let owners review memories and rate messages
+  - [ ] TASK-29 Combine parallel retrieval and temporal cues in both transports
+  - [ ] TASK-30 Prove private recall and temporal safety over HTTP
+- [ ] GSD-05 Frontend · Antigravity 2.0 (outside this queue)
+- [ ] GSD-06
+  - [ ] TASK-31 Build validated CPU-only SFT splits
+  - [ ] TASK-32 Mask prompt tokens in packed Gemma training
+  - [ ] TASK-33 Resume checkpoints and release Colab even on errors
+  - [ ] TASK-34 Run the same guarded SFT path from Colab
+  - [ ] TASK-35 Verify SFT recovery and masking without consuming credits
+- [ ] GSD-07
+  - [ ] TASK-36 Lock the persona and temporal evaluation inputs
+  - [ ] TASK-37 Measure slop, repetition and forgetting
+  - [ ] TASK-38 Score retrieval against locked relevance judgments
+  - [ ] TASK-39 Produce matching CTO scorecards
+  - [ ] TASK-40 Prove reproducible evaluation and invalid-input rejection
+- [ ] GSD-08
+  - [ ] TASK-41 Scrub feedback before it can leave the export job
+  - [ ] TASK-42 Enforce clean vote minimums and human replay
+  - [ ] TASK-43 Publish eligible sanitized batches privately and prepare the issue
+  - [ ] TASK-44 Train a KTO candidate offline with guaranteed shutdown
+  - [ ] TASK-45 Schedule the weekly pipeline with minimal permissions
+  - [ ] TASK-46 Verify the weekly privacy gate and full two-loop walkthrough
+
+## 6. Append-Only Execution Log
+
+- 2026-12-26 TASK-1 verified sandbox access and prerequisite mappings, initialized ledger. Config pytest 4 passed. Isolated GET /health returned HTTP 200 with valid JSON.
+
+# Archive
+
 # AI Memory
 
 **Date**: 2026-09-03

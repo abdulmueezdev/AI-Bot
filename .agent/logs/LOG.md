@@ -1,0 +1,107 @@
+# Project Build Log
+
+`Current Status`
+=================
+**Last Updated:** 2026-12-26 16:22 UTC
+**Tasks Completed:** 1
+**Current Task:** TASK-1 Complete
+
+----------------------------------------------
+
+## Session Log
+
+- 2026-12-26 TASK-1 complete. P-1 and P-2 verified, planned references resolved. Ledger and structure initialized, archive byte-identical. Isolated requirements compatible, Ruff and mypy available. tests/test_config.py 4 passed, isolated curl GET /health HTTP 200, JSON passed.
+
+## GSD-00 — CTO Forensics Brief
+
+**Three findings at `2732bbc`.** The UI turns distinct failures into “THE SYSTEM IS UNRESPONSIVE.” Render’s clone path misses the tracked Kafka configuration. Episodic writes fail before insertion, and durable recall is shared across sessions.
+
+### 1. Repo & Git hygiene
+
+`git status --short` before logging
+
+```text
+?? .agent/
+?? .agents/
+?? .claude/
+?? .gemini/
+?? .mcp.json
+?? AGENTS.md
+?? AI_ORCHESTRATOR_GUIDE.md
+?? CLAUDE.md
+?? alucard_ai_research.md
+?? cto_orchestrator_playbook.md
+?? graphify-out/
+?? lib/
+?? ralph.sh
+?? scripts/assets/
+?? scripts/lib/
+```
+
+`git log --oneline -n 10`
+
+```text
+2732bbc feat: v3.0 Persona & Memory Polish Tuned RAG prompt to stop formulaic philosopher name-dropping Added 1-hour TTL to episodic memory retrieval Verified natural conversation flow (no more 'I, Franz Kafka') Ready for production deployment
+e236edc fix: resolve Next.js build errors for Vercel deployment
+4f3942c fix: resolve ruff linting errors
+df1f5f7 chore: apply foolproof filter to ingest.py and finalize v3.0 release notes
+8f161d9 feat: v3.0 Philosophy Expansion & Production Polish Expanded corpus with 6 philosophers (Aristotle, Plato, Nietzsche, etc.) Refactored useStreamParser for O(1) performance & case-insensitivity Added strict file extension whitelist to ingestion pipeline Passed comprehensive Playwright E2E QA suite (XSS, Overflow, UI Effects) DB verified: 4,348 total chunks, 0 duplicates
+3cb5487 docs: update LLM and embedding model details to match codebase
+5601b96 Delete Antigravity_Project_Handoff.docx
+e30eaae Delete Abdul_Project_Explainer.docx
+f979a91 fix(latency): skip groq and avoid exponential backoff when openrouter model is configured
+e9b0ecb fix(latency): aggressive keep-alive, groq tokens, embed cache, and config model
+```
+
+`git ls-files` found no tracked `client_secret_*.json` or live env files. Only `backend/.env.example` and `frontend/.env.local.example` are tracked. Ignore rules appear at `.gitignore:2–4,27,95` and `frontend/.gitignore:29`.
+
+Top-level contents, including ignored entries
+
+```text
+backend/ .coverage .env .env.example .mypy_cache/ .pytest_cache/ .ruff_cache/ .venv/ Dockerfile __pycache__/ app/ check_count.py chroma_data/ clones/ diagnostic_test.py extract_pdfs.py fix_patch.py freeze.txt ingestion_day1.log ingestion_day2.log ingestion_day3.log ingestion_day4.log ingestion_test.log mock_deps.py patch.py patch_llm.py probe.py pyproject.toml requirements.txt run_tests.py scratch/ scratch.py scratch_count_chunks.py scripts/ server_test.log server_test_qa.log test_db.py tests/ tmp_venv/ venv/
+frontend/ .env.local .env.local.example .eslintrc.json .gitignore .next/ README.md app/ components/ e2e.js e2e_final.spec.js hooks/ lib/ next-env.d.ts next.config.mjs node_modules/ package-lock.json package.json postcss.config.mjs screenshot.js tailwind.config.ts tsconfig.json tsconfig.tsbuildinfo vercel.json
+clones/ alucard/
+scripts/ assets/ lib/ office/ reingest.py smoke_test.py
+```
+
+### 2. Inference & repeated sentences
+
+- **Direct replies.** A 90-second timeout triggers “Waking up the system, please wait...” and one retry. Failed retries and other errors display “THE SYSTEM IS UNRESPONSIVE.” The UI discards HTTP details (`frontend/lib/api.ts:17–51`, `frontend/app/page.tsx:99–136`). Only input emptied by sanitization gets the backend’s fixed “Even silence has weight” reply without inference (`backend/app/orchestrator.py:129–143`).
+- **Generated replies.** Kafka’s prompt gives stock greetings and a 50-word cap. Postprocessing keeps one sentence for greetings and four otherwise (`backend/clones/alucard/config.yaml:9–19`, `backend/app/orchestrator.py:43–69,198–206`). Weak, missing or over-budget retrieval injects “The corridors of my memory…” as context. Generation still runs (`backend/app/prompt_builder.py:152–162,341–381`).
+- **Routing.** With `backend/clones/alucard/config.yaml:5–7`, the slash in `meta-llama/llama-4-scout-17b-16e-instruct` selects OpenRouter alone at temperature 0.4 and 120 output tokens. Without overrides, Groq `llama-3.3-70b-versatile` falls back to that OpenRouter model at 0.7 and 512 tokens. Only Groq sets frequency/presence penalties 0.6/0.4. Neither sets top-p (`backend/app/config.py:36–42,57–58,76–84`, `backend/app/llm_client.py:53–98,114–157,210–245`).
+- **Retired IDs.** [Groq lists 3.3](https://console.groq.com/docs/models). [Retired](https://console.groq.com/docs/deprecations) `llama-3.1-70b-versatile` occurs only in `backend/tests/test_orchestrator.py:82,96` and `backend/tests/test_router.py:98`. No runtime `llama3-70b-8192` or `llama3-8b-8192` found.
+- **Persona.** No loader references `Clone1_PersonaDocument.md:1–75`. Ingestion includes `backend/clones/alucard/persona_v1.txt` when present (`backend/app/ingest.py:191–213`). The cached YAML loader trims identity to a 300-token budget including the wrapper, appends optional examples, and sends context, history and query as the user message. Missing/unreadable YAML or absent prompt gives generic identity. System rules discourage naming Kafka while the query template demands names (`backend/app/prompt_builder.py:37–46,140–149,164–168,177–242,270–285,414–456`).
+
+**Exception and fallback inventory** — paths below are relative to `backend/`.
+
+| File and lines | Behavior |
+|---|---|
+| `app/llm_client.py:60,69–98,127,157,176–194,223,250–290` | Ignore override errors. Groq null content becomes empty text. Retry provider errors three attempts by default, waiting 15/30 seconds. Close Groq in `finally`. OpenRouter non-200 raises. Exhaustion raises `LLMUnavailableError`. |
+| `app/safety.py:31–40`, `app/router.py:119–132,155–176` | Unknown clone 404. Preserve HTTP errors. Provider exhaustion 503. Unexpected chat/ingest errors or zero chunks with errors 500. |
+| `app/embedder.py:110–124,134–160,179–180`, `app/vector_store.py:42–46,131–148,219–220,243–244,263–264,282–289` | Empty embeddings yield no vectors or query failure. Quota and other SDK errors raise without retry. Missing DB settings raise before RPC. Search errors return [], counts return 0, deletes return false/0. |
+| `app/memory_manager.py:171–176,223–229,320–326,375–381,428–434,496–501,524–528,567–573,585–586` | Empty/stale history, failed reads, invalid entity JSON or no opposites yield []. Empty flush or failed summary yields None. Write/extraction errors logged and swallowed. |
+| `app/calendar_sync.py:32–40,90–119,137–155,169–174,200–213,225–226,270–286`, `app/main.py:73–79,93–98` | Missing service skips refresh. Cached errors inject unavailability instructions. Empty schedule normally omitted. Separate fallback quote unused. Bad dates use raw text. Job/scheduler failures logged. |
+| `app/ingest.py:65–69,86–95,150–152,165–168,243–255,276–284,338–348` | Reset corrupt state, omit unreadable metadata, skip bad files or report errors. Missing data/no chunks returns stats. Daily cap/quota saves progress. Explicit daily exception propagates. Other runtime errors recorded. |
+| `app/prep_corpus.py:113–117`, `app/corpus_budget.py:72–73,90–97`, `scripts/run_ingestion.py:31–33,39–41,52–57` | Skip read/estimate errors. Budget excess raises. CLI pauses on daily limit and exits 1 on other failures. |
+| `probe.py:16–17`, `run_tests.py:37–39`, `scratch_count_chunks.py:17–18` | Print failure, exit 1, silently skip respectively. |
+
+### 3. RAG & Supabase
+
+- Ingestion uses 512-token chunks with 64 overlap and batches of 15. Google Gemini `gemini-embedding-001` is hardcoded despite the `gemini-embedding-2` setting. Document/query tasks request 768 dimensions by default (`backend/app/ingest.py:113–121,260,289–291`, `backend/app/embedder.py:39–44,113–117,168–176`, `backend/app/config.py:44–50`).
+- `documents` upserts on clone/file/chunk. `match_documents` fetches 20 by clone, deduplicates, filters at ≥0.55 and keeps up to five, retaining the best and sampling the rest (`backend/app/vector_store.py:81–96,126–148,161–187`, `backend/app/config.py:65–69`).
+- The client serializes vectors as JSON for pgvector. Only generated columns and uniqueness appear in `backend/scripts/add_unique_constraint.sql:5–13`. Exact deployed column type/dimensions, RPC bodies and RLS status are unverified. No RLS policies or Supabase Auth integration found in the repo. The server uses a shared client (`backend/app/config.py:98–104`, `backend/app/vector_store.py:39–51`).
+
+### 4. Memory & tenancy
+
+- React holds messages. Tab `sessionStorage` holds a UUID. The server accepts a supplied ID or generates 12 hex characters (`frontend/app/page.tsx:27–41`, `frontend/lib/api.ts:7–14,29–34`, `backend/app/router.py:98`). Ten turns live in process per clone/session. The next request after 30 idle minutes triggers a flush. The one-hour guard applies to local history (`backend/app/memory_manager.py:28–32,80–84,111–145,168–202`, `backend/app/orchestrator.py:147–151`).
+- **Episodic writes fail.** Flush awaits an async generator, catches the resulting TypeError before `episodic_memory` insertion, then proceeds to entity extraction and clears the buffer (`backend/app/embedder.py:39–44,82`, `backend/app/memory_manager.py:242–258,346–381`).
+- **No per-user isolation.** `match_episodic_memory` requests two summaries by clone, accepting similarity >0.5 with no client age filter. `entity_memory` upserts by clone/name and reads five latest by clone. Sessions can share recall. Session end returns a summary without an ownership check (`backend/app/memory_manager.py:405–418,479–488,550–558`, `backend/app/routers/session.py:42–60`).
+
+### 5. Deployment & API
+
+- `render.yaml:4–38` defines free Oregon Python 3.11.9, root `backend/`, pip requirements, Uvicorn on `$PORT`, health at `/health`. Groq, OpenRouter and Gemini secrets are external. Calendar and Supabase entries are commented out. `/opt/render/project/src/clones` points to repo-root `clones/alucard/`, containing only `ingestion_state.json`. Without overrides, this misses `backend/clones/alucard/config.yaml:1–9` and data, selecting generic identity and Groq first (`backend/app/config.py:127–141`).
+- `backend/requirements.txt:5–51` pins FastAPI 0.136.3, Uvicorn 0.34.3, Pydantic 2.13.4, Groq 1.4.0, HTTPX 0.28.1, Google GenAI 2.7.0 and Supabase 2.30.1, plus tokenization, calendar, testing and lint tools. `frontend/package.json:5–32` uses Next 14.2.35, React 18, TypeScript 5, Tailwind 3, Markdown, Motion and Playwright. Scripts are dev/build/start/lint.
+- **JSON only.** `POST /chat/{clone_id}` accepts `message` (1–2,000 characters) and optional `session_id`. It returns `response, clone_id, session_id, model_used, context_chunks_used, latency_ms`. Also `POST /ingest/{clone_id}` with optional `force`, `GET /health`, `POST /session/end/{clone_id}/{session_id}` and `GET /calendar/status/{persona_id}` (`backend/app/router.py:32–65,89–119,135–198`, `backend/app/routers/session.py:18–42`, `backend/app/routers/calendar.py:18–51`). Next `GET /api/keepalive` posts a chat. The UI parses completed JSON without streaming (`frontend/app/api/keepalive/route.ts:3–13`, `frontend/lib/api.ts:29–44`, `frontend/components/ChatMessage.tsx:6`).
+- `AImemory.md:1–47,48–78,79–120,121–127` records investigation, ingestion plans/approvals, QA/coverage and architecture decisions, then v3.0 release notes.
+
+Static audit using `graphify-out/graph.json` and source. `graphify-out/GRAPH_REPORT.md` was absent. Live settings, database and the reported chat symptom were not verified.

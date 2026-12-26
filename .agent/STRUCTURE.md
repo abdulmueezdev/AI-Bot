@@ -1,0 +1,18 @@
+# Project Structure
+
+```
+backend/              FastAPI service
+  app/                Chat, retrieval, memory and ingestion
+    routers/          Calendar endpoints
+  clones/             Tracked personas and corpus data
+  scripts/            Backend operations
+clones/               Legacy root clone assets
+frontend/             Next.js client
+  app/                Pages and API routes
+  components/         Interface components
+  hooks/              React hooks
+  lib/                Shared client utilities
+scripts/              Repository maintenance and smoke checks
+  office/             Document tools
+scratch/              Document generation experiments
+```
