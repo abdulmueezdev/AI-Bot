@@ -22,6 +22,7 @@ from app.llm_client import LLMResponse, generate, generate_stream
 from app.memory_manager import MemoryManager, get_memory_manager
 from app.calendar_sync import get_calendar_sync
 from app.prompt_builder import PromptResult, build_prompt, detect_calendar_query
+from app.reranker import rerank_passages
 from app.safety import sanitize_input, validate_clone_id
 from app.vector_store import query as vector_query
 
@@ -105,6 +106,8 @@ async def _prepare(clone_id: str, message: str, session_id: str | None) -> _Chat
     retrieval_results = await vector_query(
         clone_id, query_embedding, query_text=cleaned_message
     )
+    if clone_id == "alucard" and retrieval_results:
+        retrieval_results = await rerank_passages(cleaned_message, retrieval_results)
 
     # RRF and reranker scores are rank-based, not cosine similarities.
     below_threshold = True

@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:25 UTC
-**Tasks Completed:** 22
-**Current Task:** TASK-22 Complete
+**Last Updated:** 2026-12-26 18:26 UTC
+**Tasks Completed:** 23
+**Current Task:** TASK-23 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-23 complete. Added backend/app/reranker.py (@cf/baai/bge-reranker-base, top-40 public candidates to top-6 cited passages, bounded timeout, private metadata excluded, zero HTTP calls without creds, strict index validation with RRF fallback). Backend pytest 184 passed, 10 warnings. Ruff, mypy and offline MockTransport smoke passed.
 
 - 2026-12-26 TASK-22 complete. Routed alucard retrieval through hybrid_search_kafka (512d validation, top-40 default, clamped 0-80, deterministic tie order, provenance metadata) and alucard counts to knowledge_chunks HEAD exact count; preserved match_documents for non-Kafka clones. Backend pytest 168 passed, 10 warnings. Ruff, mypy and isolated PostgreSQL hybrid RPC smoke (3 passed) passed.
 

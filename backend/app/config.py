@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     cloudflare_account_id: str = ""
     cloudflare_api_token: str = ""
     cloudflare_model: str = "@cf/qwen/qwen3.8-27b"
+    cloudflare_reranker_model: str = "@cf/baai/bge-reranker-base"
+    reranker_timeout_seconds: float = Field(default=5.0, gt=0)
     custom_lora_base_url: str = ""
     custom_lora_model: str = "kafka"
     custom_lora_api_key: str = ""
