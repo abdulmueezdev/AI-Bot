@@ -2,7 +2,7 @@
 
 Asserts that:
 - handle_chat validates clone_id.
-- Empty messages return the in-character fallback.
+- Empty messages fail validation.
 - Full pipeline assembles with mocked dependencies.
 - Session timeout detection triggers memory flush.
 """
@@ -31,27 +31,11 @@ class TestHandleChat:
             )
         assert exc_info.value.status_code == 404
 
-    async def test_empty_message_returns_fallback(self) -> None:
-        """Empty or whitespace-only messages should return the in-character fallback."""
-        result = await handle_chat(
-            clone_id="alucard",
-            message="   ",
-            session_id="test_session",
-        )
-        assert isinstance(result, ChatResult)
-        assert "empty message" in result.response.lower()
-        assert result.model_used == "none"
-        assert result.context_chunks_used == 0
-
-    async def test_generates_session_id_if_none(self) -> None:
-        """If no session_id is provided, one should be generated."""
-        result = await handle_chat(
-            clone_id="alucard",
-            message="",
-            session_id=None,
-        )
-        assert result.session_id != ""
-        assert len(result.session_id) > 0
+    @pytest.mark.parametrize("message", ["", "   ", "\x00 \x01"])
+    async def test_empty_message_rejected(self, message: str) -> None:
+        with pytest.raises(HTTPException) as exc:
+            await handle_chat("alucard", message, None)
+        assert exc.value.status_code == 422
 
     @patch("app.orchestrator.generate")
     @patch("app.orchestrator.vector_query")
@@ -79,7 +63,7 @@ class TestHandleChat:
 
         mock_generate.return_value = LLMResponse(
             text="I am Alucard. Hope is indeed the cruelest instrument.",
-            model_used="llama-3.1-70b-versatile",
+            model_used="llama-3.3-70b-versatile",
             provider="groq",
             tokens_used=120,
             latency_ms=500.0,
@@ -93,10 +77,12 @@ class TestHandleChat:
 
         assert isinstance(result, ChatResult)
         assert result.clone_id == "alucard"
-        assert result.model_used == "llama-3.1-70b-versatile"
+        assert result.model_used == "llama-3.3-70b-versatile"
+        assert result.session_id == "test_session"
         assert result.latency_ms > 0
         assert "Alucard" in result.response
 
+    @pytest.mark.parametrize("message", ["Hello", "Tell me about Prague."])
     @patch("app.orchestrator.generate")
     @patch("app.orchestrator.vector_query")
     @patch("app.orchestrator.embed_query")
@@ -105,6 +91,7 @@ class TestHandleChat:
         mock_embed: AsyncMock,
         mock_vector: AsyncMock,
         mock_generate: AsyncMock,
+        message: str,
     ) -> None:
         """ChatResult should have all required fields populated."""
         mock_embed.return_value = [0.1] * 768
@@ -112,23 +99,24 @@ class TestHandleChat:
 
         from app.llm_client import LLMResponse
 
+        prose = "The clerk insisted that the missing form had already been filed.\n" * 6
         mock_generate.return_value = LLMResponse(
-            text="Response text",
+            text=prose,
             model_used="test-model",
             provider="groq",
             tokens_used=50,
             latency_ms=100.0,
         )
 
-        result = await handle_chat(
-            clone_id="alucard",
-            message="Hello",
-            session_id="test_sess",
-        )
+        with patch("app.memory_manager.MemoryManager.store_interaction") as store:
+            result = await handle_chat("alucard", message, None)
+            assert store.await_args is not None
+            assert store.await_args.kwargs["assistant_response"] == prose
 
-        assert result.response != ""
+        assert result.response == prose
+        assert result.context_chunks_used == 0
         assert result.clone_id == "alucard"
-        assert result.session_id == "test_sess"
+        assert result.session_id
         assert isinstance(result.model_used, str)
         assert isinstance(result.latency_ms, float)
         assert isinstance(result.context_chunks_used, int)

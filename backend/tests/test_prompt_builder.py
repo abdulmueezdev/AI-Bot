@@ -10,10 +10,12 @@ Asserts that:
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 
+from app.prompt_builder import _load_persona
 from app.prompt_builder import PersonaConfig, PromptResult, build_prompt, count_tokens
 from app.vector_store import RetrievalResult
 
@@ -98,6 +100,8 @@ class TestBuildPrompt:
         )
 
         assert result.used_fallback is True
+        assert "corridors of my memory" not in result.user_prompt
+        assert "knowledge base" not in result.user_prompt
         assert result.context_chunks_used == 0
 
     @patch("app.prompt_builder._load_persona")
@@ -115,6 +119,8 @@ class TestBuildPrompt:
         )
 
         assert result.used_fallback is True
+        assert "corridors of my memory" not in result.user_prompt
+        assert "knowledge base" not in result.user_prompt
         assert result.context_chunks_used == 0
 
     @patch("app.prompt_builder._load_persona")
@@ -260,3 +266,20 @@ class TestBuildPrompt:
         assert "[KNOWN ENTITIES]" in result.user_prompt
         assert "Bob" in result.user_prompt
 
+
+
+def test_tracked_kafka_greeting(mock_settings: Any) -> None:
+    """Empty retrieval leaves only the greeting in the user turn."""
+    mock_settings.clone_data_dir = str(Path(__file__).resolve().parents[1] / "clones")
+    _load_persona.cache_clear()
+    try:
+        with patch("app.prompt_builder.get_settings", return_value=mock_settings):
+            result = build_prompt("alucard", "Hello", [])
+    finally:
+        _load_persona.cache_clear()
+
+    assert "Franz Kafka in Prague, 1924" in result.system_prompt
+    assert "quiet irony" in result.system_prompt
+    assert "50 words" not in result.system_prompt
+    assert "philosopher" not in result.system_prompt
+    assert result.user_prompt == 'The person speaking to you says:\n"Hello"'

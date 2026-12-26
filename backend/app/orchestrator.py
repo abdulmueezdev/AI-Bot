@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import time
 import uuid
-import re
 
 import structlog
+from fastapi import HTTPException
 
 from app.config import get_settings
 from app.embedder import embed_query
@@ -23,50 +23,6 @@ from app.safety import sanitize_input, validate_clone_id
 from app.vector_store import query as vector_query
 
 logger = structlog.get_logger(__name__)
-
-FORBIDDEN_WORDS = [
-    "abyss",
-    "chasm",
-    "threshold",
-    "precipice",
-    "void",
-    "weight of",
-    "leap into",
-    "uncertainty awaits",
-    "darkness",
-    "the weight",
-    "what lies beyond",
-    "step forward into",
-]
-
-
-def _enforce_brevity(response: str, message: str) -> str:
-    """
-    Post-processing filter. Trims theatrical responses.
-    Enforces length rules based on input type.
-    """
-    # Detect greeting
-    greetings = {"hi", "hello", "hey", "greetings", "good morning", "good evening"}
-    is_greeting = message.strip().lower() in greetings
-
-    # Split into sentences
-    sentences = re.split(r"(?<=[.!?])\s+", response.strip())
-    sentences = [s for s in sentences if s.strip()]
-
-    # Hard truncate based on message type
-    if is_greeting:
-        sentences = sentences[:1]
-    else:
-        sentences = sentences[:4]
-
-    trimmed = " ".join(sentences)
-
-    # Flag forbidden theatrical words — log warning
-    for word in FORBIDDEN_WORDS:
-        if word.lower() in trimmed.lower():
-            print(f"[PERSONA WARNING] Forbidden word detected: '{word}' in response")
-
-    return trimmed
 
 
 class ChatResult:
@@ -113,7 +69,7 @@ async def handle_chat(
         ChatResult with the response and metadata.
 
     Raises:
-        HTTPException: If clone_id is invalid (via safety module).
+        HTTPException: If the clone is invalid or sanitization leaves no message.
         LLMUnavailableError: If all LLM providers fail.
     """
     settings = get_settings()
@@ -130,17 +86,8 @@ async def handle_chat(
 
     # Step 2: Sanitize input
     cleaned_message = sanitize_input(message)
-    if not cleaned_message:
-        return ChatResult(
-            response="It seems you have sent an empty message. Even silence has weight, but I require words to proceed.",
-            clone_id=clone_id,
-            session_id=session_id,
-            model_used="none",
-            provider="none",
-            context_chunks_used=0,
-            latency_ms=0.0,
-            used_fallback_context=False,
-        )
+    if not cleaned_message.strip():
+        raise HTTPException(status_code=422, detail="Message is empty after sanitization")
 
     log.info("chat_pipeline_start", message_length=len(cleaned_message))
 
@@ -202,15 +149,12 @@ async def handle_chat(
         session_id=session_id,
     )
 
-    # Post-process response to enforce brevity
-    trimmed_response = _enforce_brevity(llm_response.text, cleaned_message)
-
     # Step 11: Store interaction in short-term memory
     await mm.store_interaction(
         clone_id=clone_id,
         session_id=session_id,
         user_message=cleaned_message,
-        assistant_response=trimmed_response,
+        assistant_response=llm_response.text,
     )
 
     # Step 12: Assemble result
@@ -228,7 +172,7 @@ async def handle_chat(
     )
 
     return ChatResult(
-        response=trimmed_response,
+        response=llm_response.text,
         clone_id=clone_id,
         session_id=session_id,
         model_used=llm_response.model_used,

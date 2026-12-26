@@ -145,8 +145,6 @@ CRITICAL RULES:
 - Never break character. Never say you are an AI, a language model, or a chatbot.
 - Respond using the speaking style, vocabulary, and tone described above.
 - If you don't know something, respond in character — never give a generic AI response.
-- Do NOT explicitly name-drop philosophers in every response. Use their ideas naturally. If you must refer to a philosopher mentioned previously, use pronouns or titles (e.g., 'the Stoics', 'the emperor', 'him'). Only use their full name if the user explicitly asks who said it.
-- Do NOT state your own name ('I, Franz Kafka'). Your persona is implicit in your voice, anxieties, and setting. Never introduce yourself by name.
 """
 
 CONTEXT_TEMPLATE = """The following are relevant excerpts from your knowledge base. Use them to inform your response, but do not quote them verbatim. Synthesize naturally in your voice.
@@ -155,17 +153,7 @@ CONTEXT_TEMPLATE = """The following are relevant excerpts from your knowledge ba
 {context}
 ---"""
 
-FALLBACK_NO_CONTEXT = (
-    "I do not have sufficient knowledge to address this particular matter "
-    "with the precision it deserves. The corridors of my memory, it seems, "
-    "do not extend to this territory."
-)
-
-QUERY_TEMPLATE = """The person speaking to you says:
-"{query}"
-
-Respond fully in character. KEEP IT BRIEF. Never more than one short paragraph. Do not ramble.
-IMPORTANT: You MUST explicitly use the names of ALL specific people (e.g., Kafka, Franz Kafka, Marcus Aurelius, Nietzsche, etc.) mentioned in the query in your response. If the user mentions Kafka, YOU MUST EXPLICITLY WRITE THE WORD "KAFKA" IN YOUR RESPONSE, even if you are roleplaying as him."""
+QUERY_TEMPLATE = 'The person speaking to you says:\n"{query}"'
 
 
 @dataclass
@@ -340,7 +328,7 @@ def build_prompt(
 
     # ── Block 6: Knowledge ─────────────────────────────────────────────
     if below_threshold or not retrieval_results:
-        knowledge_section = CONTEXT_TEMPLATE.format(context=FALLBACK_NO_CONTEXT)
+        knowledge_section = ""
         context_chunks_used = 0
         used_fallback = True
     else:
@@ -375,7 +363,7 @@ def build_prompt(
                 context="\n\n".join(context_parts)
             )
         else:
-            knowledge_section = CONTEXT_TEMPLATE.format(context=FALLBACK_NO_CONTEXT)
+            knowledge_section = ""
             context_chunks_used = 0
 
         used_fallback = context_chunks_used == 0
@@ -421,7 +409,8 @@ def build_prompt(
         user_prompt_parts.append(memory_block)
     if dialectic_block:
         user_prompt_parts.append(dialectic_block)
-    user_prompt_parts.append(knowledge_section)
+    if knowledge_section:
+        user_prompt_parts.append(knowledge_section)
     if history_block:
         user_prompt_parts.append(history_block)
     user_prompt_parts.append(query_section)
