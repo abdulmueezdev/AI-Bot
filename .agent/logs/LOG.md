@@ -2,13 +2,15 @@
 
 `Current Status`
 =================
-**Last Updated:** 2026-12-26 18:34 UTC
-**Tasks Completed:** 25
-**Current Task:** TASK-25 Complete
+**Last Updated:** 2026-12-26 18:42 UTC
+**Tasks Completed:** 26
+**Current Task:** TASK-26 Complete
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-26 TASK-26 complete. Implemented request-local active facts, 30-day half-life decayed episode scoring (90-day TTL, bounded importance, cosine sim, deterministic ties) and copied relationship state JSONB in memory_manager.py. Backend pytest 244 passed, 4 warnings. Ruff, mypy and decay smoke (d0=0.20, d30=0.10, d60=0.05, d90=None) passed.
 
 - 2026-12-26 TASK-25 complete. Added backend/app/auth.py (stateless Supabase /auth/v1/user JWT verification, request-scoped anon-key RLS clients, forged identity rejection), disabled process-global buffers, legacy shared recall and POST /session/end (401/403), kept missing-bearer chat stateless. Backend pytest 241 passed, 4 warnings. Ruff, mypy, isolated PostgreSQL RLS check and Uvicorn HTTP smoke (health=200, session_end=401, bad_bearer=401, x_user_id=403, body_user_id=422) passed.
 

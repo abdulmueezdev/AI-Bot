@@ -41,6 +41,7 @@ class TestGlobalBuffersDisabled:
         mock_table = MagicMock()
         mock_table.select.return_value = mock_table
         mock_table.is_.return_value = mock_table
+        mock_table.gt.return_value = mock_table
         mock_table.execute.side_effect = [
             MagicMock(
                 data=[
@@ -50,8 +51,20 @@ class TestGlobalBuffersDisabled:
             ),
             MagicMock(
                 data=[
-                    {"id": "e1", "user_id": USER_A, "content": "own episode"},
-                    {"id": "e2", "user_id": USER_B, "content": "foreign episode"},
+                    {
+                        "id": "e1",
+                        "user_id": USER_A,
+                        "content": "own episode",
+                        "importance": 5,
+                        "last_accessed_at": "2026-12-25T00:00:00Z",
+                    },
+                    {
+                        "id": "e2",
+                        "user_id": USER_B,
+                        "content": "foreign episode",
+                        "importance": 5,
+                        "last_accessed_at": "2026-12-25T00:00:00Z",
+                    },
                 ]
             ),
         ]
