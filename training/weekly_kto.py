@@ -6,15 +6,22 @@ import json
 import logging
 import os
 import re
+import sys
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.util import find_spec
+from pathlib import Path
 
 import httpx
 from presidio_analyzer import AnalyzerEngine, PatternRecognizer
 from presidio_analyzer.predefined_recognizers import EmailRecognizer
 from presidio_analyzer.nlp_engine import SpacyNlpEngine
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from training.anchor_manifest import distinct_anchors
 
 FIELDS = ("prompt_snapshot", "response_snapshot", "reason")
 PAGE_SIZE = 500
@@ -186,34 +193,16 @@ def _anchors(manifest: bytes, required: int, answers: set[str]) -> list[Example]
     """Accept only reviewed Kafka excerpts distinct from feedback and each other."""
     if hashlib.sha256(manifest).hexdigest() != REVIEWED_MANIFEST_SHA256:
         raise ExportError("Unverified anchor manifest")
-    try:
-        data = json.loads(manifest)
-    except (ValueError, RecursionError):
-        raise ExportError("Invalid anchor manifest") from None
-    if (
-        not isinstance(data, dict)
-        or data.get("author") != "Franz Kafka"
-        or data.get("human_authored") is not True
-        or not isinstance(data.get("anchors"), list)
-    ):
-        raise ExportError("Invalid anchor provenance")
+    return validate_anchors(manifest, required, answers)
 
-    replay = []
-    for row in data["anchors"]:
-        if not isinstance(row, dict) or set(row) != {"source", "prompt", "completion"}:
-            raise ExportError("Invalid anchor")
-        if any(
-            not isinstance(v, str) or not v.strip() or suspect(v) for v in row.values()
-        ):
-            raise ExportError("Invalid anchor text")
-        completion = row["completion"].strip()
-        key = " ".join(completion.split())
-        if key not in answers:
-            answers.add(key)
-            replay.append(Example(row["prompt"].strip(), completion, True))
-    if len(replay) < required:
-        raise ExportError("Insufficient distinct anchors")
-    return replay[:required]
+
+def validate_anchors(manifest: bytes, required: int, answers: set[str]) -> list[Example]:
+    """Validate replay eligibility independently of the review pin."""
+    try:
+        rows = distinct_anchors(manifest, required, answers, suspect)
+    except ValueError as exc:
+        raise ExportError(str(exc)) from None
+    return [Example(prompt, completion, True) for prompt, completion in rows]
 
 
 def prepare_batch(manifest: bytes) -> list[Example]:
@@ -283,9 +272,16 @@ def publish_week(
 def main() -> int:
     """Run the scheduler with explicit publication opt-in and status-only logs."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--publish", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--verify-anchors", type=Path, metavar="FILE")
     args = parser.parse_args()
     try:
+        if args.verify_anchors:
+            manifest = args.verify_anchors.read_bytes()
+            validate_anchors(manifest, 35, set())
+            print(hashlib.sha256(manifest).hexdigest())
+            return 0
         manifest = os.getenv("KTO_ANCHORS_JSON", "").encode()
         result = publish_week(manifest, dry_run=not args.publish)
     except Exception:

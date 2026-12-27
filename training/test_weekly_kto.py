@@ -224,3 +224,27 @@ def test_reject_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = json.loads(reviewed(monkeypatch, 34))["anchors"]
     with pytest.raises(job.ExportError):
         job.prepare_batch(reviewed(monkeypatch, 0, anchors=rows + rows))
+
+
+def test_verify_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import sys
+
+    path = tmp_path / "anchors.json"
+    monkeypatch.setattr(sys, "argv", ["weekly", "--verify-anchors", str(path)])
+    data = reviewed(monkeypatch, 35) + b"\n"
+    monkeypatch.setattr(job, "REVIEWED_MANIFEST_SHA256", None)
+    path.write_bytes(data)
+    assert job.main() == 0
+    assert capsys.readouterr().out.strip() == hashlib.sha256(data).hexdigest()
+    assert job.REVIEWED_MANIFEST_SHA256 is None
+    for invalid in (
+        Path(job.__file__).with_name("anchors_v1.json").read_bytes(),
+        data.replace(b"excerpt 34", b"excerpt  1"),
+        data.replace(b"synthetic", b" "),
+        data.replace(b'"author"', b'"extra":true,"author"'),
+        data.replace(b'"author"', b'"author":"other","author"'),
+        data.replace(b"true",b"false"),
+    ):
+        path.write_bytes(invalid)
+        assert job.main() == 1
+        assert capsys.readouterr().out == "Weekly KTO failed\n"

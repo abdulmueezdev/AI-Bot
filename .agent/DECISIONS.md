@@ -7,6 +7,7 @@ unticked `high` decisions pile up (`--max-open-decisions`, default 3).
 Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 
 ## Open
+- [ ] low | TASK-52 | Score temporal compliance by scanning replies with the runtime guard and require operator judgments and embeddings for real retrieval (alternative: use an external judge and embedding provider).
 - [ ] low | TASK-51 | Default to 60 minutes and request a save at the first step boundary in the last minute to allow Drive cleanup (alternative: require an explicit duration on every CLI run).
 - [ ] low | TASK-49 | Charge legacy reservations at 25 chunks until expiry because batch sizes were unknown (alternative: risk undercounting).
 - [ ] low | TASK-48 | Detect explicit long-form wording in the current query and favor brevity on conflicting cues — preserves the existing JSON request schema (alternative: add a length field).

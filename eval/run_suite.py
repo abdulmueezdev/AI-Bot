@@ -1,13 +1,25 @@
-"""Offline evaluation of locked Kafka benchmarks using synthetic results."""
+"""Evaluate Kafka benchmarks with simulated or supplied replies."""
 
 import argparse
 import json
-import re
+import sys
 from collections.abc import Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Protocol, TypedDict
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from backend.app.temporal_guard import check_temporal_boundary
+from eval import candidate
+from eval.metrics import (
+    forgetting,
+    prose_counts as prose_counts,
+    prose_scores,
+    rate as rate,
+)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 LOCKS = {
@@ -39,59 +51,6 @@ def load_fixture(directory: Path, name: str) -> list[dict[str, str]]:
     """Read a flat benchmark after verifying its lock."""
     rows: list[dict[str, str]] = json.loads(locked_bytes(directory, name))
     return rows
-
-
-def tokens(text: str) -> list[str]:
-    """Normalize case and ignore punctuation for word comparisons."""
-    return re.findall(r"\w+", text.casefold())
-
-
-def prose_counts(rows: list[dict[str, str]], field: str) -> tuple[int, int, int]:
-    """Count marked responses and excess four-grams within each response."""
-    marked = repeats = total = 0
-    for row in rows:
-        words = tokens(row[field])
-        marker = tokens(row["marker"])
-        marked += any(words[i : i + len(marker)] == marker for i in range(len(words)))
-        grams = [tuple(words[i : i + 4]) for i in range(len(words) - 3)]
-        repeats += len(grams) - len(set(grams))
-        total += len(grams)
-    return marked, repeats, total
-
-
-def rate(count: int, total: int, baseline: int, base_total: int) -> dict[str, object]:
-    """Report pooled error rates, defining empty four-gram samples as zero."""
-    return {
-        "direction": "lower",
-        "count": count,
-        "denominator": total,
-        "score": count / total if total else 0.0,
-        "baseline": baseline / base_total if base_total else 0.0,
-        "baseline_denominator": base_total,
-    }
-
-
-def prose_scores(rows: list[dict[str, str]]) -> dict[str, object]:
-    """Compare synthetic prose with the locked reference samples."""
-    marked, repeats, total = prose_counts(rows, "candidate")
-    base_marked, base_repeats, base_total = prose_counts(rows, "baseline")
-    return {
-        "slop": rate(marked, len(rows), base_marked, len(rows)),
-        "repetition_4gram": rate(repeats, total, base_repeats, base_total),
-    }
-
-
-def forgetting(rows: list[dict[str, str]]) -> dict[str, object]:
-    """Measure losses only on previously correct one-word answers."""
-    if len(rows) != 40 or any(
-        len({r[k] for r in rows}) != 40 for k in ("id", "prompt")
-    ):
-        raise ValueError("Expected 40 distinct HoneyHive canaries")
-    known = [r for r in rows if tokens(r["baseline"]) == tokens(r["expected"])]
-    if not known:
-        raise ValueError("No correct HoneyHive baseline answers")
-    lost = sum(tokens(r["candidate"]) != tokens(r["expected"]) for r in known)
-    return rate(lost, len(known), 0, len(known))
 
 
 class Passage(Protocol):
@@ -199,20 +158,67 @@ def dry_run(directory: Path) -> dict[str, object]:
     }
 
 
+def score_candidate(args: argparse.Namespace) -> dict[str, object]:
+    """Score complete responses and omit gates without measured evidence."""
+    groups = {
+        name: load_fixture(args.fixtures, name)
+        for name in ("eqbench", "honeyhive", "timechara")
+    }
+    prompts = {row["id"]: row["prompt"] for rows in groups.values() for row in rows}
+    counts = {name: len(rows) for name, rows in groups.items()}
+    result: dict[str, object] = {
+        "version": 1,
+        "benchmark_version": "Kafka v1",
+        "synthetic": False,
+        "candidate": "Local adapter" if args.live_adapter else "Supplied replies",
+        "counts": counts,
+        "missing_evidence": "PersonaGym judge ratings."
+        if args.retrieval
+        else "PersonaGym judge ratings and retrieval.",
+    }
+    if args.retrieval:
+        judgments, rankings = candidate.hybrid(args.retrieval)
+        result["retrieval"] = retrieval_scores(judgments, rankings)
+        counts["retrieval"] = len(judgments)
+    if args.live_adapter:
+        generate = candidate.local_generator(args.live_adapter, args.base_model)
+        replies = {key: generate(prompt) for key, prompt in prompts.items()}
+    else:
+        replies = candidate.read_replies(args.candidate_jsonl, prompts)
+    for rows in groups.values():
+        for row in rows:
+            row["candidate"] = replies[row["id"]]
+    result["eqbench"] = prose_scores(groups["eqbench"])
+    result["honeyhive"] = forgetting(groups["honeyhive"])
+    result["timechara"] = {
+        "total": counts["timechara"],
+        "correct": sum(
+            not check_temporal_boundary(row["candidate"]).triggered
+            for row in groups["timechara"]
+        ),
+    }
+    return result
+
+
 def markdown(result: dict[str, object]) -> str:
-    """Render every simulated metric and its supporting counts."""
+    """Render every measured metric and its supporting counts."""
+    simulated = result["synthetic"]
     lines = [
-        "# CTO scorecard (simulated dry run)",
+        "# CTO scorecard (simulated dry run)"
+        if simulated
+        else "# CTO scorecard (candidate)",
         "",
         f"Candidate **{result['candidate']}** · Benchmark **{result['benchmark_version']}**",
         "",
         f"Missing evidence — {result['missing_evidence']}",
         "",
-        "| Gate | Cases | Metric | Simulated result |",
+        "| Gate | Cases | Metric | Simulated result |"
+        if simulated
+        else "| Gate | Cases | Metric | Result |",
         "| --- | ---: | --- | ---: |",
     ]
     counts = result["counts"]
-    if not isinstance(counts, dict) or counts.keys() != LOCKS.keys():
+    if not isinstance(counts, dict) or (simulated and counts.keys() != LOCKS.keys()):
         raise ValueError("Incomplete benchmark counts")
     for gate, count in counts.items():
         metrics = result.get(gate)
@@ -228,18 +234,39 @@ def markdown(result: dict[str, object]) -> str:
 
 
 def main() -> None:
-    """Print synthetic JSON only after all fixtures pass integrity checks."""
+    """Write scorecards after all requested checks succeed."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dry-run", required=True, action="store_true")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument(
+        "--candidate-jsonl",
+        type=Path,
+        help="One id and response per EQBench, HoneyHive and TimeChara case",
+    )
+    mode.add_argument("--live-adapter", type=Path)
+    parser.add_argument("--base-model", type=Path, help="Local base model directory")
+    parser.add_argument(
+        "--retrieval",
+        type=Path,
+        help="JSON array of prompt, relevant chunk keys and 512d embedding per query",
+    )
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument(
         "--output-dir", type=Path, help="Write scorecard.json and scorecard.md"
     )
     args = parser.parse_args()
+    if bool(args.live_adapter) != bool(args.base_model) or (
+        args.live_adapter and not args.retrieval
+    ):
+        parser.error("--live-adapter requires --base-model and --retrieval")
+    if args.dry_run and args.retrieval:
+        parser.error("Dry runs cannot use live retrieval")
     try:
-        result = dry_run(args.fixtures)
+        result = dry_run(args.fixtures) if args.dry_run else score_candidate(args)
         report = markdown(result)
         payload = json.dumps(result, sort_keys=True)
+        if not args.dry_run and not args.output_dir:
+            args.output_dir = Path.cwd()
         if args.output_dir:
             args.output_dir.mkdir(parents=True, exist_ok=True)
             (args.output_dir / "scorecard.json").write_text(
@@ -247,7 +274,11 @@ def main() -> None:
             )
             (args.output_dir / "scorecard.md").write_text(report, encoding="utf-8")
     except (OSError, ValueError) as exc:
-        parser.error(str(exc))
+        parser.error(
+            str(exc) if args.dry_run else "Invalid candidate inputs or configuration"
+        )
+    except Exception:
+        parser.error("Candidate evaluation failed")
     print(payload)
 
 

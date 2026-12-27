@@ -1,0 +1,68 @@
+{
+  "id": "TASK-52",
+  "title": "Add candidate evaluation and human anchor verification",
+  "category": "feature",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-51"
+  ],
+  "description": "Add real candidate scoring and an anchor verifier that fails closed until a complete human-authored manifest is supplied.",
+  "acceptanceCriteria": [
+    "Synthetic --dry-run remains deterministic and explicitly simulated.",
+    "--candidate-jsonl writes deterministic scorecard.json and scorecard.md from supplied outputs, scoring slop, repeated four-grams, temporal compliance and forgetting canaries. Support real hybrid_search_kafka Recall@5 and MRR@3 in candidate mode too, with explicit configuration, never substituting simulated retrieval.",
+    "--live-adapter loads only an explicitly named local adapter and evaluates generated replies plus real hybrid_search_kafka retrieval metrics.",
+    "training/anchors_v1.json is an unapproved template without invented human-authored text; --verify-anchors in training/weekly_kto.py prints the SHA-256 of exact input bytes only for complete validated human-authored input with 35 or more distinct anchors. The operator is reviewing a separate draft outside the repo.",
+    "No digest is pinned into weekly_kto.py without human review, and eval/training tests pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Factor existing metric and scorecard routines for reuse.",
+      "details": "Factor existing metric and scorecard routines for reuse.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Implement deterministic candidate-jsonl scoring with offline fixtures.",
+      "details": "Implement deterministic candidate-jsonl scoring with offline fixtures.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Add explicitly invoked local adapter inference and hybrid retrieval checks with fail-fast configuration.",
+      "details": "Add explicitly invoked local adapter inference and hybrid retrieval checks with fail-fast configuration.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Add unapproved anchor template and validator/digest CLI with exact schema, provenance and count checks.",
+      "details": "Add unapproved anchor template and validator/digest CLI with exact schema, provenance and count checks.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Test fixture stability, malformed candidate inputs and invalid anchors.",
+      "details": "Test fixture stability, malformed candidate inputs and invalid anchors.",
+      "pass": true
+    },
+    {
+      "step": 6,
+      "description": "Run eval and training suites plus Ruff.",
+      "details": "Run eval and training suites plus Ruff.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}

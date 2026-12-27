@@ -85,6 +85,10 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Add `--output-dir DIR` to the evaluation dry run for scorecard.json and scorecard.md. Both report synthetic Kafka v1 results only.
 
+- Evaluation accepts `--candidate-jsonl FILE` with one string id and response per locked EQBench, HoneyHive and TimeChara case. TimeChara counts replies without runtime guard matches. PersonaGym remains unjudged.
+- Optional `--retrieval FILE` reads a JSON array of prompt, relevant chunk keys and embedding (512 numbers) for hybrid_search_kafka via SUPABASE_URL and SUPABASE_KEY. Required with `--live-adapter DIR --base-model DIR` using local weights only.
+- `python training/weekly_kto.py --verify-anchors FILE` prints the exact-byte SHA-256 after provenance validation and 35 distinct completions. Human review remains external. training/anchors_v1.json is unapproved.
+
 ## 4. Colab CU Ledger
 
 200 CU/mo cap, 40 CU/run. SFT `--max-run-cu` can lower the per-run cap. No usage measurements supplied.
@@ -153,6 +157,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-49 Enforce daily ETL chunk budget and add manifest builder
   - [x] TASK-50 Assemble the reviewed 3,000-example CPU SFT corpus
   - [x] TASK-51 Cap Colab runs and make SFT and KTO checkpoints durable
+  - [x] TASK-52 Add candidate evaluation and human anchor verification
 
 ## 6. Append-Only Execution Log
 
@@ -251,6 +256,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-50 complete. CPU assembly verified with 3,000 synthetic records and mocked Hub loading. Pytest 93 training passed (17 focused). Assembly and split CLI smoke, Ruff, strict mypy and compilation passed.
 
 - 2026-12-27 TASK-51 complete. Enforced Colab caps, deadline saves and weekly Drive recovery. Pytest 100 training passed. CPU notebook and SFT CLI smoke, Python 3.12 dependency resolution, Ruff, compilation and mypy passed.
+
+- 2026-12-27 TASK-52 complete. Candidate scorecards and anchor verification. Pytest 158 eval and training passed. CLI smoke, Ruff, strict mypy and compilation passed. Adapter and RPC mocked. No digest pinned.
 
 # Archive
 
