@@ -25,17 +25,32 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import structlog
-import tiktoken
-import yaml
+from .temporal_guard import TEMPORAL_BOUNDARY_CUE as GUARD_CUE, check_temporal_boundary
 
-from app.config import get_settings
-from app.temporal_guard import check_temporal_boundary
-from app.vector_store import RetrievalResult
+if TYPE_CHECKING:
+    import tiktoken
 
-logger = structlog.get_logger(__name__)
+    from .config import Settings
+    from .vector_store import RetrievalResult
+
+TEMPORAL_BOUNDARY_CUE = (
+    "[TEMPORAL_BOUNDARY: You live in Prague before June 1924. You have never heard of "
+    "any post-1924 date, person, company, event, or invention the user mentions. "
+    "NEVER explain, define, analogize, or metaphorically describe what such a term "
+    "or invention is or does, even hypothetically or if asked how you would explain "
+    "it to Max Brod. Express genuine puzzlement or a mishearing in 1–2 brief sentences "
+    "grounded in your pre-1924 world. Do not repeat the future year or modern name "
+    "verbatim. Vary your wording and avoid stock refusals.]"
+)
+
+
+def get_settings() -> Settings:
+    """Keep the shared cue importable by the dependency-free evaluation CLI."""
+    from .config import get_settings as load_settings
+
+    return load_settings()
 
 # ── Token Budget Constants ─────────────────────────────────────────────
 
@@ -76,6 +91,8 @@ def _get_encoding() -> tiktoken.Encoding:
     """Lazy-init the tiktoken encoding."""
     global _encoding
     if _encoding is None:
+        import tiktoken
+
         _encoding = tiktoken.get_encoding("cl100k_base")
     return _encoding
 
@@ -174,6 +191,10 @@ class PersonaConfig:
 @lru_cache(maxsize=8)
 def _load_persona(clone_id: str) -> PersonaConfig:
     """Load and cache the persona text from config.yaml for a clone."""
+    import structlog
+    import yaml
+
+    logger = structlog.get_logger(__name__)
     settings = get_settings()
     config_path = settings.get_clone_config_path(clone_id)
 
@@ -286,6 +307,9 @@ def build_prompt(
     relationship_state: dict[str, Any] | None = None,
 ) -> PromptResult:
     """Assemble the full prompt with reverse-priority trimming preserving identity, cue and query."""
+    import structlog
+
+    logger = structlog.get_logger(__name__)
     breakdown = TokenBreakdown()
 
     persona_config = _load_persona(clone_id)
@@ -304,6 +328,8 @@ def build_prompt(
         if temporal_cue is None
         else (temporal_cue or None)
     )
+    if resolved_cue == GUARD_CUE:
+        resolved_cue = TEMPORAL_BOUNDARY_CUE
     if resolved_cue:
         breakdown.identity = count_tokens(base_system_prompt + "\n\n" + resolved_cue)
 

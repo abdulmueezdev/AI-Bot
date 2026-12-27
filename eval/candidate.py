@@ -5,6 +5,7 @@ from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
 
+from backend.app.prompt_builder import TEMPORAL_BOUNDARY_CUE
 from backend.app.temporal_guard import check_temporal_boundary
 from eval.retrieval import hybrid as hybrid
 
@@ -19,10 +20,8 @@ def conversation(
     if neutral:
         return [user]
     system = SYSTEM_PROMPT
-    if with_temporal_guard:
-        boundary = check_temporal_boundary(prompt)
-        if boundary.triggered and boundary.system_cue:
-            system += "\n\n" + boundary.system_cue
+    if with_temporal_guard and check_temporal_boundary(prompt).triggered:
+        system += "\n\n" + TEMPORAL_BOUNDARY_CUE
     return [{"role": "system", "content": system}, user]
 
 

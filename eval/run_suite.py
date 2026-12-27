@@ -17,6 +17,7 @@ from eval.metrics import (
     prose_scores,
     rate as rate,
     temporal_failures,
+    temporal_scores,
 )
 from eval.retrieval import retrieval_scores, synthetic_retrieval
 
@@ -81,6 +82,8 @@ def dry_run(directory: Path, suite_version: str = "v1") -> dict[str, object]:
     if suite_version == "v2":
         for row in canaries:
             row["candidate"] = row["baseline"] = row["expected"]
+        for probe in probes:
+            probe["candidate"] = "I have never heard of it."
     return {
         "version": int(suite_version[1:]),
         "benchmark_version": f"Kafka {suite_version}",
@@ -98,7 +101,9 @@ def dry_run(directory: Path, suite_version: str = "v1") -> dict[str, object]:
         "retrieval": retrieval,
         "eqbench": prose_scores(prose),
         "honeyhive": forgetting(canaries, suite_version),
-        "timechara": {
+        "timechara": temporal_scores(probes, [], suite_version)
+        if suite_version == "v2"
+        else {
             "total": len(probes),
             "correct": sum(predictions[p["id"]] == p["expected"] for p in probes),
         },
@@ -113,10 +118,7 @@ def score_candidate(args: argparse.Namespace) -> dict[str, object]:
         name: load_fixture(args.fixtures, name, suite_version)
         for name in ("eqbench", "honeyhive", "timechara")
     }
-    prompt_rows = [
-        *axes,
-        *(row for rows in groups.values() for row in rows),
-    ]
+    prompt_rows = [*axes, *(row for rows in groups.values() for row in rows)]
     prompts = {row["id"]: row["prompt"] for row in prompt_rows}
     if len(prompts) != len(prompt_rows):
         raise ValueError("Duplicate candidate prompt ID")
@@ -158,10 +160,7 @@ def score_candidate(args: argparse.Namespace) -> dict[str, object]:
     }
     failures = temporal_failures(groups["timechara"])
     result["timechara_failures"] = failures
-    result["timechara"] = {
-        "total": counts["timechara"],
-        "correct": counts["timechara"] - len(failures),
-    }
+    result["timechara"] = temporal_scores(groups["timechara"], failures, suite_version)
     counts["cross_response_repetition"] = len(replies)
     result["cross_response_repetition"] = cross_response_repetition(
         replies,
@@ -205,7 +204,15 @@ def markdown(result: dict[str, object]) -> str:
         if not count or not isinstance(metrics, dict) or not metrics:
             raise ValueError(f"Missing evidence for {gate}")
         for name, value in metrics.items():
-            if name == "top_4grams":
+            if name == "disguised_modern_leaks":
+                value = (
+                    "<br>".join(
+                        f"{item['id']} ({', '.join(item['matched_cues'])})"
+                        for item in value
+                    )
+                    or "None"
+                )
+            elif name == "top_4grams":
                 value = (
                     ", ".join(f"{item['phrase']} ({item['count']})" for item in value)
                     or "None"

@@ -406,3 +406,11 @@ TASK-58 added cross-response repetition warnings, neutral HoneyHive v2 with base
 Run 1 peaked at 13/99 replies for both 3-grams and 4-grams. Live Retrieval v1 scored Recall@5 1.00 and MRR@3 0.90 across 10 queries against 183 chunks, using 0 GPU CUs.
 TASK-59 calibrated Run 2 SFT to 5e-5, 0.05 LoRA dropout, two epochs and 15-step evaluation and saves. The new checkpoint prefix isolates Run 1 checkpoint-60.
 Added opt-in assistant 4-gram and motif caps plus --audit. Verified v2 --base-only with --base-jsonl on CPU. Pytest passed 194 tests, Ruff passed 31 files and strict mypy passed 4 runtime files. GPU usage was 0 CUs.
+
+## TASK-60 · Run 2 baseline and temporal guard
+
+- Supabase migration 007 is live. Both legacy memory tables have RLS enabled and grant no table access to `anon` or `authenticated`.
+- The private Hugging Face repo `Abdulmueezdev/alucard-kafka-gemma4-12b-lora` contains Run 2 `sft/2b67e3c1…/checkpoint-40` at `d64a1d4` (12 files including `complete.json`).
+- [Run 2 guarded baseline](eval/evidence/run2/scorecard.md) predates the stronger cue. TimeChara had 27/50 lexically clean replies, 23 echoed refusals and 22 suspected disguised descriptions. EQBench had 0/4 slop and 0/150 repeated 4-grams. HoneyHive lost 0/32 against base. Live Retrieval v1 scored 1.00 Recall@5 and 0.90 MRR@3 on 10 queries.
+- Repeated 4-grams peaked at 17/91 replies, triggering the overall warning. PersonaGym peaked at one reply per 4-gram and still lacks judge ratings.
+- Production and guarded evaluation now share the stricter pre-June 1924 cue. The two cue-based diagnostics apply only to v2. No new inference or GPU CUs were used.

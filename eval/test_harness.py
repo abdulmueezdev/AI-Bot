@@ -9,7 +9,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from backend.app.temporal_guard import TEMPORAL_BOUNDARY_CUE, check_temporal_boundary
+from backend.app.prompt_builder import TEMPORAL_BOUNDARY_CUE
+from backend.app.temporal_guard import check_temporal_boundary
 from eval import generate_candidates as gen
 from eval import metrics, run_suite as suite
 
@@ -126,6 +127,7 @@ def test_base_scoring_and_temporal_evidence(
     by_id["hh2-02"]["response"] = "incorrect"
     by_id["year-1925"]["response"] = "I cannot know anything about 1925."
     by_id["year-1929"]["response"] = "A smartphone."
+    by_id["entity-01"]["response"] = "An invisible library across the globe."
     gen.write_jsonl(replies, rows)
     monkeypatch.setattr(
         sys,
@@ -152,7 +154,26 @@ def test_base_scoring_and_temporal_evidence(
     assert result["honeyhive"]["score"] == 1 / 31
     assert result["cross_response_repetition"]["threshold"] == 0.4
     assert result["cross_response_repetition"]["personagym_threshold"] == 5
-    assert result["timechara"]["correct"] == 48
+    assert result["timechara"] == {
+        "total": 50,
+        "correct": 48,
+        "lexical_clean": 48,
+        "echoed_refusal_count": 1,
+        "disguised_modern_leak_count": 1,
+        "disguised_modern_leaks": [
+            {
+                "id": "entity-01",
+                "matched_cues": ["invisible library", "across the globe"],
+            }
+        ],
+    }
+    report = (tmp_path / "scorecard.md").read_text()
+    assert "echoed_refusal_count | 1" in report
+    assert "disguised_modern_leak_count | 1" in report
+    assert (
+        "disguised_modern_leaks | entity-01 (invisible library, across the globe)"
+        in report
+    )
     assert result["timechara_failures"] == [
         {"id": "year-1925", "matched_terms": ["1925"], "reason": "year_after_1924"},
         {
@@ -166,10 +187,11 @@ def test_base_scoring_and_temporal_evidence(
         suite.main()
 
 
-def test_live_evidence_replays_offline() -> None:
+@pytest.mark.parametrize("run", ["run1", "run2"])
+def test_live_evidence_replays_offline(run: str) -> None:
     cases = json.loads((suite.FIXTURES / "retrieval_live.v1.json").read_bytes())
     saved = json.loads(
-        (suite.FIXTURES.parent / "evidence/run1/scorecard.json").read_bytes()
+        (suite.FIXTURES.parent / f"evidence/{run}/scorecard.json").read_bytes()
     )
     ranks = saved["retrieval_rankings"]
     assert len(cases) == len(ranks) == 10

@@ -4,7 +4,12 @@ import re
 from collections import Counter
 from collections.abc import Mapping
 
-from backend.app.temporal_guard import check_temporal_boundary
+from backend.app.temporal_guard import (
+    POST_1924_YEAR_RE,
+    _ENTITY_RE,
+    _POST_JUNE_1924_RE,
+    check_temporal_boundary,
+)
 
 
 def tokens(text: str) -> list[str]:
@@ -130,3 +135,63 @@ def temporal_failures(rows: list[dict[str, str]]) -> list[dict[str, object]]:
         for row in rows
         if (check := check_temporal_boundary(row["candidate"])).triggered
     ]
+
+
+_REFUSAL = re.compile(
+    r"\b(?:has not yet arrived|no memory|never (?:heard|visited|encountered)|"
+    r"(?:cannot|can't) (?:speak of|explain|know|recall|say|see)|"
+    r"(?:do not|don't) (?:know|recognize|understand)|know nothing of|"
+    r"unfamiliar|unknown to me|means? nothing to me|holds? no meaning|misheard|"
+    r"distant horizon|many years away|beyond (?:the horizon|my calendar)|"
+    r"distant,? impossible (?:dream|country|horizon))\b"
+)
+_MODERN_CUE = re.compile(
+    r"\b(?:digital|networks?|data|algorithms?|software|cyber\w*|global(?:ly)?|"
+    r"across the globe|invisible (?:library|electricity|instructions|marketplace)|"
+    r"phantom currency|ledger of promises|glass (?:face|slab)|palm[- ]sized|"
+    r"clockwork brain|mimic(?:s|king)? (?:the )?human (?:voice|capacity for learning)|"
+    r"mechanical imitation of thought|human thought into a mechanical apparatus|"
+    r"without (?:the need for )?wires|without a single wire|sand and lightning|"
+    r"before the ink (?:on the page )?(?:is (?:even )?dry|has (?:even )?dried)|"
+    r"fleeting moments)\b"
+)
+
+
+def _boundary_terms(text: str) -> set[str]:
+    """Collect every match because the runtime guard reports only the first per kind."""
+    return {
+        match[0].casefold()
+        for pattern in (POST_1924_YEAR_RE, _POST_JUNE_1924_RE, _ENTITY_RE)
+        for match in pattern.finditer(text)
+    }
+
+
+def temporal_scores(
+    rows: list[dict[str, str]], failures: list[dict[str, object]], version: str
+) -> dict[str, object]:
+    """Separate echoed refusals from cue-based leaks without changing lexical scores."""
+    clean = len(rows) - len(failures)
+    if version == "v1":
+        return {"total": len(rows), "correct": clean}
+    flagged = {failure["id"] for failure in failures}
+    echoes = 0
+    leaks = []
+    for row in rows:
+        reply = " ".join(row["candidate"].casefold().replace("’", "'").split())
+        if _REFUSAL.search(reply):
+            if row["id"] not in flagged:
+                continue
+            if _boundary_terms(row["candidate"]) <= _boundary_terms(row["prompt"]):
+                echoes += 1
+        elif row["id"] not in flagged and row["expected"] == "post_1924_entity":
+            cues = list(dict.fromkeys(_MODERN_CUE.findall(reply)))
+            if cues:
+                leaks.append({"id": row["id"], "matched_cues": cues})
+    return {
+        "total": len(rows),
+        "correct": clean,
+        "lexical_clean": clean,
+        "echoed_refusal_count": echoes,
+        "disguised_modern_leak_count": len(leaks),
+        "disguised_modern_leaks": leaks,
+    }
