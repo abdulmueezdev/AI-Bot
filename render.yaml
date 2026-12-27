@@ -29,10 +29,17 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      # Phase 2 — uncomment when ready
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: ALLOWED_CORS_ORIGINS
+        sync: false
       # - key: GOOGLE_SERVICE_ACCOUNT_JSON
-      #   sync: false
-      # - key: SUPABASE_URL
-      #   sync: false
-      # - key: SUPABASE_SERVICE_ROLE_KEY
       #   sync: false

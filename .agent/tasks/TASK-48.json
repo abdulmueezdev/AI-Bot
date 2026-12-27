@@ -1,0 +1,62 @@
+{
+  "id": "TASK-48",
+  "title": "Reject truncated replies and restrict production CORS",
+  "category": "feature",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-47"
+  ],
+  "description": "Detect provider length termination, retain a 320-token ordinary ceiling and bounded explicit long-form requests, restrict origins, and declare Render environment names.",
+  "acceptanceCriteria": [
+    "Streaming and non-streaming finish_reason=length is explicitly incomplete and cannot trigger completed snapshot, feedback or memory extraction.",
+    "Ordinary requests retain 320 tokens and explicit long-form requests are capped at 640.",
+    "FRONTEND_URL and comma-separated ALLOWED_CORS_ORIGINS pass CORS checks while arbitrary Vercel origins fail.",
+    "render.yaml declares SUPABASE_URL, SUPABASE_KEY, SUPABASE_SERVICE_ROLE_KEY as sync:false, FRONTEND_URL and OPENROUTER_MODEL=openrouter/free without secret values.",
+    "Focused tests, YAML validation, Ruff and backend mypy pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Inspect completion and persistence callers first.",
+      "details": "Inspect completion and persistence callers first.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Add bounded long-form token selection while retaining 320 tokens by default.",
+      "details": "Add bounded long-form token selection while retaining 320 tokens by default.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Reject provider length termination before memory and snapshot persistence.",
+      "details": "Reject provider length termination before memory and snapshot persistence.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Replace wildcard Vercel matching with exact configured origins and update Render blueprint variables.",
+      "details": "Replace wildcard Vercel matching with exact configured origins and update Render blueprint variables.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Test truncation, persistence suppression, allowed and denied preflights; run focused checks.",
+      "details": "Test truncation, persistence suppression, allowed and denied preflights; run focused checks.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}

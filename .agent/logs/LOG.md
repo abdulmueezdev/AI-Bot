@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 47
-**Current Task:** TASK-47 Complete (GSD-09 in progress)
+**Tasks Completed:** 48
+**Current Task:** TASK-48 Complete (GSD-09 in progress)
 
 ----------------------------------------------
 
 ## Session Log
+- 2026-12-27 TASK-48 complete. Rejected truncated replies before persistence and restricted CORS. Pytest 269 backend passed (27 focused). JSON/SSE and preflight smoke, Render YAML, Ruff and mypy passed.
+
 
 - 2026-12-27 TASK-47 complete. Service-only snapshot inserts verified. Pytest 262 backend passed (32 focused). HTTP chat and feedback smoke, disposable 001–006 replay twice, Ruff and strict mypy passed.
 

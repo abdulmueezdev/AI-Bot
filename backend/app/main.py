@@ -7,7 +7,6 @@ Run with: uvicorn app.main:app --reload
 
 from __future__ import annotations
 
-import os
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
@@ -16,7 +15,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.router import router
 from app.routers.calendar import router as calendar_router
 from app.routers.memories import router as memories_router
@@ -134,22 +133,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS — specific allowed origins for production frontend
-allowed_origins = [
-    "http://localhost:3000",  # local dev
-    "http://localhost:3001",  # alternate local dev
-    "https://ai-738trgzg9-abdulmueezs-projects-99b2e67f.vercel.app",  # Production Vercel URL
-    os.getenv("FRONTEND_URL", ""),  # Vercel URL via env var
-]
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",  # Vercel preview URLs
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def configure_cors(application: FastAPI, settings: Settings) -> None:
+    """Collect exact origins, excluding the middleware wildcard."""
+    configured = [settings.frontend_url, *settings.allowed_cors_origins.split(",")]
+    if settings.environment == "development":
+        configured.extend(["http://localhost:3000", "http://localhost:3001"])
+    origins = [origin.strip() for origin in configured if origin.strip() not in ("", "*")]
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+configure_cors(app, get_settings())
 
 # Include routers
 app.include_router(router)

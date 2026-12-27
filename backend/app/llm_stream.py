@@ -4,7 +4,7 @@ import re
 from collections.abc import AsyncIterator
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 _NAMES = ("think", "thinking", "thought", "reasoning")
 _TAG = re.compile(r"<(/?)(?:" + "|".join(_NAMES) + r")\b[^>]*>", re.I)
@@ -52,7 +52,20 @@ class _Delta(BaseModel):
     content: str | None = None
 
 
-class _Choice(BaseModel):
+class ProviderChoice(BaseModel):
+    """Reject incomplete choices before they reach either chat route."""
+
+    finish_reason: str | None = None
+
+    @field_validator("finish_reason")
+    @classmethod
+    def reject_length(cls, reason: str | None) -> str | None:
+        if reason == "length":
+            raise ValueError("Provider reached output limit")
+        return reason
+
+
+class _Choice(ProviderChoice):
     delta: _Delta
 
 

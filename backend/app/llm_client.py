@@ -10,7 +10,7 @@ import structlog
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings, get_settings
-from app.llm_stream import VisibleText, read_stream
+from app.llm_stream import ProviderChoice, VisibleText, read_stream
 from app.prompt_builder import PromptResult
 
 logger = structlog.get_logger(__name__)
@@ -138,7 +138,7 @@ async def _route(
         "top_p": settings.llm_top_p,
         "frequency_penalty": settings.llm_frequency_penalty,
         "presence_penalty": settings.llm_presence_penalty,
-        "max_tokens": settings.max_output_tokens,
+        "max_tokens": 640 if prompt.long_form else min(settings.max_output_tokens, 320),
     }
     if stream:
         payload["stream"] = True
@@ -178,7 +178,7 @@ class _Message(BaseModel):
     content: str = Field(pattern=r"\S")
 
 
-class _Choice(BaseModel):
+class _Choice(ProviderChoice):
     message: _Message
 
 

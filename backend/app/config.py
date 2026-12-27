@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     )
 
     # ── Application ────────────────────────────────────────────────────
+    frontend_url: str = ""
+    allowed_cors_origins: str = ""
     environment: str = Field(default="development", description="Runtime environment")
     log_level: str = Field(default="INFO", description="Logging level")
     app_version: str = Field(default="0.1.0", description="Application version")

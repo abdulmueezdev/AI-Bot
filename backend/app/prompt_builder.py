@@ -21,6 +21,7 @@ Uses tiktoken (cl100k_base encoding) for precise token counting.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -109,6 +110,7 @@ class PromptResult:
     used_fallback: bool = False
     citations: tuple[str, ...] = ()
     memory_hits_used: int = 0
+    long_form: bool = False
 
 
 @dataclass
@@ -499,4 +501,19 @@ def build_prompt(
         citations=citations,
         used_fallback=used_fallback,
         memory_hits_used=memory_hits_used,
+        long_form=_requests_long_form(query),
+    )
+
+
+def _requests_long_form(query: str) -> bool:
+    """Reserve extra tokens for explicit requests without a brevity constraint."""
+    if re.search(r"\b(?:briefly|keep it short|be concise|no need to|do not|don't|avoid)\b", query, re.I):
+        return False
+    return bool(
+        re.search(
+            r"\b(?:in detail|at length|long[- ]form|deep reflection|"
+            r"(?:detailed|long|extended) (?:answer|response|reply|explanation|essay|analysis))\b",
+            query,
+            re.IGNORECASE,
+        )
     )

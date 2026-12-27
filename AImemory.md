@@ -13,6 +13,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Render Free uses `rootDir: backend` and `CLONE_DATA_DIR=./clones` for `backend/clones/alucard/config.yaml`.
 - `POST /chat/{clone_id}` accepts JSON with message (string, 1–2,000 characters) and optional nullable session_id (string). Input blank after sanitization returns HTTP 422. Returns response, clone_id, session_id and model_used (strings), context_chunks_used (integer) and latency_ms (number). Provider validation failures return 422. Exhaustion returns HTTP 503 with `{"detail":{"code":"llm_unavailable","retryable":true}}`.
+- Production CORS accepts exact FRONTEND_URL and comma-separated ALLOWED_CORS_ORIGINS. Chat limits ordinary requests to 320 output tokens and explicit long-form requests to 640. Provider finish_reason=length follows the failure paths below without creating a completed turn.
 - Both chat routes take `Content-Type: application/json`, for example `{"message":"Hello","session_id":"s"}`. Unknown clones return 404. Request validation and sanitized blank input return 422. Provider rejection returns 422 with `{"detail":"Invalid generation request."}`. Before the first delta, SSE uses the same HTTP errors as JSON, including the retryable 503 above.
 - `POST /api/chat/stream/{clone_id}` accepts `Content-Type: application/json` (`{"message":"Hello","session_id":"s"}`, `extra="forbid"` rejects forged `user_id` with `422`) and optional `Authorization: Bearer <jwt>` (omitted = stateless, `memory_hits_count: 0`, zero private reads/writes; invalid/expired/sub-mismatched = `401`; `X-User-Id` header = `403`). Returns HTTP `200` `text/event-stream` (`Cache-Control: no-store`, `X-Accel-Buffering: no`). Each visible delta is one UTF-8 frame: `data: {"token":"Hello","citations":["book.md"],"memory_hits_count":1,"message_id":"0123456789abcdef0123456789abcdef"}\n\n`. Concatenate decoded tokens in order. The 32-char UUID hex `message_id` stays fixed per reply (also accepted by `POST /api/feedback`). `citations` lists distinct surviving prompt source filenames in rank order. `memory_hits_count` counts surviving prompt facts and episodes after budget trimming. Pre-stream errors match JSON: `401`, `403`, `404` unknown clone, `422` validation/sanitized blank/provider rejection, `503` `{"detail":{"code":"llm_unavailable","retryable":true}}`.
 - Success ends with `data: [DONE]\n\n`. After output, failure ends with `event: error\ndata: {"code":"stream_interrupted","message_id":"0123456789abcdef0123456789abcdef"}\n\n` without replay or a success marker. EOF without a terminal frame indicates interruption.
@@ -146,6 +147,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - [ ] GSD-09
   - [x] TASK-47 Lock owner message and feedback snapshot provenance
+  - [x] TASK-48 Reject truncated replies and restrict production CORS
 
 ## 6. Append-Only Execution Log
 
@@ -236,6 +238,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 Restored exact 2732bbc brutalist burgundy/ivory/obsidian UI around GSD-05 features (WCAG AA, 44x44px targets, h-dvh, safe-area-inset, reduced-motion, 0px overflow at 1280/375px), calibrated Kafka replies to 2-4 concise sentences (config.yaml v3.1, prompt_builder.py, max_output_tokens=320, Railway $PORT Dockerfile), relocated remote Supabase vector 0.8.0 to extensions and applied migrations 000-005. Backend pytest 261 passed, ruff/mypy clean, frontend lint/build clean, Reticle verified "yes" on Journeys A-D (streamed reply 62 words / 373 chars, 0 /chat/alucard hits).
 
 - 2026-12-27 TASK-47 complete. Service-only snapshot inserts verified. Pytest 262 backend passed (32 focused). HTTP chat and feedback smoke, disposable 001–006 replay twice, Ruff and strict mypy passed.
+
+- 2026-12-27 TASK-48 complete. Rejected truncated replies before persistence and restricted CORS. Pytest 269 backend passed (27 focused). JSON/SSE and preflight smoke, Render YAML, Ruff and mypy passed.
 
 # Archive
 

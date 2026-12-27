@@ -45,5 +45,6 @@
   {"id": "TASK-44", "title": "Train a KTO candidate offline with guaranteed shutdown", "category": "feature", "milestone": "GSD-08", "flows": ["FLOW-8"], "dependencies": ["TASK-43"], "specFilePath": ".agent/tasks/TASK-44.json", "passes": true},
   {"id": "TASK-45", "title": "Schedule the weekly pipeline with minimal permissions", "category": "assembly", "milestone": "GSD-08", "flows": ["FLOW-8"], "dependencies": ["TASK-44"], "specFilePath": ".agent/tasks/TASK-45.json", "passes": true},
   {"id": "TASK-46", "title": "Verify the weekly privacy gate and full two-loop walkthrough", "category": "e2e", "milestone": "GSD-08", "flows": ["FLOW-8"], "dependencies": ["TASK-45"], "specFilePath": ".agent/tasks/TASK-46.json", "passes": true},
-  {"id": "TASK-47", "title": "Lock owner message and feedback snapshot provenance", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-46"], "specFilePath": ".agent/tasks/TASK-47.json", "passes": true}
+  {"id": "TASK-47", "title": "Lock owner message and feedback snapshot provenance", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-46"], "specFilePath": ".agent/tasks/TASK-47.json", "passes": true},
+  {"id": "TASK-48", "title": "Reject truncated replies and restrict production CORS", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-47"], "specFilePath": ".agent/tasks/TASK-48.json", "passes": true}
 ]
