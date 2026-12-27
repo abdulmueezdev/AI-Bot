@@ -1,0 +1,63 @@
+{
+  "id": "TASK-53",
+  "title": "Run GSD-09 release gate and refresh Graphify",
+  "category": "e2e",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-52"
+  ],
+  "description": "Run all requested tests and checks, verify preservation boundaries, refresh the code-only graph, and update the CTO ledger with measured evidence.",
+  "acceptanceCriteria": [
+    "Backend, ETL, training, evaluation and two-loop tests all pass with exact counts recorded.",
+    "Ruff and strict mypy across all requested modules report zero errors.",
+    "No frontend path changed; JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free are preserved.",
+    "Code-only Graphify refresh succeeds and reflects GSD-09 changes.",
+    "AImemory.md records measured test results and remaining external release blockers without claiming unrun live writes, deployment, training or dataset ingestion.",
+    "Exactly one Conventional Commit is created for TASK-53 after all earlier tasks pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Run each full requested test suite and capture exact counts.",
+      "details": "Run each full requested test suite and capture exact counts.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Run Ruff and extended strict mypy and resolve task-owned regressions.",
+      "details": "Run Ruff and extended strict mypy and resolve task-owned regressions.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Verify frontend, API, environment and Render preservation boundaries and review the full diff.",
+      "details": "Verify frontend, API, environment and Render preservation boundaries and review the full diff.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Refresh Graphify in code-only mode and inspect status.",
+      "details": "Refresh Graphify in code-only mode and inspect status.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Update AImemory.md with measured results and blockers; stage only TASK-53 files and commit.",
+      "details": "Update AImemory.md with measured results and blockers; stage only TASK-53 files and commit.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}

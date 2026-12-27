@@ -50,5 +50,6 @@
   {"id": "TASK-49", "title": "Enforce daily ETL chunk budget and add manifest builder", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-48"], "specFilePath": ".agent/tasks/TASK-49.json", "passes": true},
   {"id": "TASK-50", "title": "Assemble the reviewed 3,000-example CPU SFT corpus", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-49"], "specFilePath": ".agent/tasks/TASK-50.json", "passes": true},
   {"id": "TASK-51", "title": "Cap Colab runs and make SFT and KTO checkpoints durable", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-50"], "specFilePath": ".agent/tasks/TASK-51.json", "passes": true},
-  {"id": "TASK-52", "title": "Add candidate evaluation and human anchor verification", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-51"], "specFilePath": ".agent/tasks/TASK-52.json", "passes": true}
+  {"id": "TASK-52", "title": "Add candidate evaluation and human anchor verification", "category": "feature", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-51"], "specFilePath": ".agent/tasks/TASK-52.json", "passes": true},
+  {"id": "TASK-53", "title": "Run GSD-09 release gate and refresh Graphify", "category": "e2e", "milestone": "GSD-09", "flows": ["FLOW-9"], "dependencies": ["TASK-52"], "specFilePath": ".agent/tasks/TASK-53.json", "passes": true}
 ]
