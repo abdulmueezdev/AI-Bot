@@ -118,6 +118,7 @@ def test_notebook(
     if failure in {"budget", "cap", "public", "invalid"}:
         stack.FastModel.from_pretrained.assert_not_called()
         return
+    assert stack.FastModel.get_peft_model.call_args.kwargs["lora_dropout"] == 0.0
     trainer.train.assert_called_once_with(resume_from_checkpoint=None)
     assert stack.KTOConfig.call_args.kwargs["output_dir"] == str(output)
     if failure == "timeout":

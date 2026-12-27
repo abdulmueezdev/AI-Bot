@@ -183,3 +183,31 @@ def test_changed_splits_start_separate_run(session):
     factory.return_value.train.assert_called_with(resume_from_checkpoint=None)
     assert args["runtime"].unassign.call_count == 2
     assert args["drive"].flush_and_unmount.call_count == 2
+
+
+def test_run_two_isolates_checkpoint_60(session, monkeypatch):
+    """Keep the same data and change only the trainer configuration."""
+    run, args, factory = session
+    old = dict(
+        sft.OPTIONS,
+        learning_rate=2e-4,
+        num_train_epochs=3,
+        eval_steps=50,
+        save_steps=50,
+    )
+    del old["lora_dropout"]
+    with monkeypatch.context() as patch:
+        patch.setattr(sft, "OPTIONS", old)
+        run()
+    first = Path(factory.call_args.args[1])
+    path = save(first, 60)
+    (path / sft.MARKER).write_text(json.dumps(sft.manifest(path)))
+    run()
+    second = Path(factory.call_args.args[1])
+    assert first.parent == second.parent
+    assert first.name != second.name
+    assert args["api"].snapshot_download.call_args.kwargs["allow_patterns"] == [
+        f"sft/{second.name}/checkpoint-*/*"
+    ]
+    factory.return_value.train.assert_called_with(resume_from_checkpoint=None)
+    assert sft.recover(first) == path

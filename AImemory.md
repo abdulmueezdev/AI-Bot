@@ -404,3 +404,5 @@ Checks: eval/training 169 passed; scoped Ruff passed; strict mypy 0 errors in 3 
 TASK-57 upgraded training/requirements-colab.txt transformers pin 5.5.4 → 5.18.0 (latest compatible with unsloth==2026.12.16 <=5.18.0, unsloth_zoo==2026.12.13, trl==0.29.0; includes gemma4_unified in CONFIG_MAPPING).
 TASK-58 added cross-response repetition warnings, neutral HoneyHive v2 with base-model comparisons, and optional production temporal cues with per-failure evidence. All v1 locks remain intact.
 Run 1 peaked at 13/99 replies for both 3-grams and 4-grams. Live Retrieval v1 scored Recall@5 1.00 and MRR@3 0.90 across 10 queries against 183 chunks, using 0 GPU CUs.
+TASK-59 calibrated Run 2 SFT to 5e-5, 0.05 LoRA dropout, two epochs and 15-step evaluation and saves. The new checkpoint prefix isolates Run 1 checkpoint-60.
+Added opt-in assistant 4-gram and motif caps plus --audit. Verified v2 --base-only with --base-jsonl on CPU. Pytest passed 194 tests, Ruff passed 31 files and strict mypy passed 4 runtime files. GPU usage was 0 CUs.

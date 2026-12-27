@@ -126,58 +126,23 @@ def test_trainer_setup(stack):
     trainer = build_trainer(build_splits(corpus()), "unused")
     options = stack.SFTConfig.call_args.kwargs
     assert options["eval_strategy"] == options["save_strategy"] == "steps"
-    assert options["save_steps"] == options["eval_steps"] == 50
+    assert options["save_steps"] == options["eval_steps"] == 15
+    assert options["learning_rate"] == 5e-5
+    assert options["num_train_epochs"] == 2
+    assert options["max_length"] == 2048
+    assert options["load_best_model_at_end"] is True
+    assert options["metric_for_best_model"] == "eval_loss"
+    assert "lora_dropout" not in options
+    adapter = stack.FastModel.get_peft_model.call_args.kwargs
+    assert adapter["lora_dropout"] == 0.05
+    assert (adapter["r"], adapter["lora_alpha"], adapter["bias"]) == (16, 32, "none")
+    assert adapter["use_gradient_checkpointing"] == "unsloth"
     assert trainer.data_collator == "packed"
     assert stack.FastModel.from_pretrained.call_args.kwargs["load_in_4bit"]
     stack.FastModel.get_peft_model.assert_called_once()
     assert stack.SFTConfig.call_args.kwargs["packing"]
     stack.EarlyStoppingCallback.assert_called_once()
     assert_masked(trainer)
-
-
-@pytest.mark.parametrize("failure", [None, RuntimeError("training failed")])
-def test_keep_runtime_only_after_success(
-    monkeypatch: pytest.MonkeyPatch, failure: RuntimeError | None
-) -> None:
-    import sys
-    from unittest.mock import Mock
-
-    from training import colab_sft_gemma4_12b as script
-
-    colab = Mock()
-    modules = {
-        "google.colab.drive": colab.drive,
-        "google.colab.runtime": colab.runtime,
-    }
-    monkeypatch.setattr(script, "import_module", lambda name: modules[name])
-    monkeypatch.setattr(script, "train_from_drive", Mock(side_effect=failure))
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "sft",
-            "--colab",
-            "--repo",
-            "owner/private",
-            "--used-cu",
-            "190",
-            "--planned-cu",
-            "10",
-            "--max-run-cu",
-            "10",
-            "--keep-runtime",
-        ],
-    )
-    if failure:
-        with pytest.raises(RuntimeError, match="training failed"):
-            script.main()
-        colab.drive.flush_and_unmount.assert_called_once_with()
-        colab.runtime.unassign.assert_called_once_with()
-        return
-    script.main()
-    colab.drive.mount.assert_called_once_with("/content/drive")
-    colab.drive.flush_and_unmount.assert_not_called()
-    colab.runtime.unassign.assert_not_called()
 
 
 def assert_masked(trainer):

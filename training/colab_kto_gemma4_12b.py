@@ -65,7 +65,7 @@ def fit(rows: list[job.Example], output: Path, deadline: float) -> Any:
         ]
     )
     trainer = trl.KTOTrainer(
-        model=attach_adapter(fast, model),
+        model=attach_adapter(fast, model, lora_dropout=0.0),
         processing_class=tokenizer,
         train_dataset=dataset,
         args=trl.KTOConfig(
@@ -104,7 +104,11 @@ def run(
 ) -> None:
     """Read one private Hub revision and retain only a new Drive candidate."""
     deadline = require_budget(
-        import_module("torch").cuda.get_device_name(0), used, planned, runtime_minutes, max_run_cu
+        import_module("torch").cuda.get_device_name(0),
+        used,
+        planned,
+        runtime_minutes,
+        max_run_cu,
     )
     if not re.fullmatch(r"[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])", week):
         raise ValueError("Invalid week")

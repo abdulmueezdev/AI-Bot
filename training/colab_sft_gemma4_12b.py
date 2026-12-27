@@ -21,12 +21,13 @@ OPTIONS: dict[str, Any] = dict(
     per_device_train_batch_size=1,
     per_device_eval_batch_size=1,
     gradient_accumulation_steps=8,
-    learning_rate=2e-4,
-    num_train_epochs=3,
+    learning_rate=5e-5,
+    lora_dropout=0.05,
+    num_train_epochs=2,
     eval_strategy="steps",
-    eval_steps=50,
+    eval_steps=15,
     save_strategy="steps",
-    save_steps=50,
+    save_steps=15,
     save_only_model=False,
     save_total_limit=2,
     load_best_model_at_end=True,
@@ -116,13 +117,17 @@ def packed_labels(row: Row, masks: Masks) -> Row:
     return {"labels": expected}
 
 
-def attach_adapter(fast: Any, model: Any) -> Any:
+def attach_adapter(
+    fast: Any, model: Any, *, lora_dropout: float = OPTIONS["lora_dropout"]
+) -> Any:
     """Configure language-only QLoRA for offline training."""
     return fast.get_peft_model(
         model,
         r=16,
         lora_alpha=32,
-        lora_dropout=0,
+        # Unsloth 2026.12.16 only skips fast LoRA patching for nonzero dropout
+        # when UNSLOTH_FUSED_LORA_DROPOUT=0.
+        lora_dropout=lora_dropout,
         bias="none",
         finetune_vision_layers=False,
         finetune_language_layers=True,
@@ -155,11 +160,12 @@ def build_trainer(splits: dict[str, list[Row]], output_dir: str) -> Any:
         )
         for name in ("train", "val")
     }
-    model = attach_adapter(fast, model)
+    options = OPTIONS.copy()
+    model = attach_adapter(fast, model, lora_dropout=options.pop("lora_dropout"))
     trainer = trl.SFTTrainer(
         model=model,
         processing_class=tokenizer,
-        args=trl.SFTConfig(output_dir=output_dir, **OPTIONS),
+        args=trl.SFTConfig(output_dir=output_dir, **options),
         train_dataset=data["train"],
         eval_dataset=data["val"],
         callbacks=[stopping(early_stopping_patience=2)],

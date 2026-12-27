@@ -7,6 +7,11 @@ Each record needs source_id, category, messages (builder format), reviewed
 and character_passed (both true), and content_date (YYYY-MM-DD before 1924-06-01).
 Config and record order determine priority. Only protective user prompts
 may mention future events. Join provenance.jsonl to corpus.jsonl by source_id.
+
+Optional positive integer config keys fourgram_cap and motif_cap limit the
+number of accepted rows per phrase across all sources and categories. CLI
+values override config. Omitted caps are unlimited. Use --audit CORPUS.jsonl
+alone to inspect assistant frequencies and suspected protective explanations.
 """
 
 import argparse
@@ -26,6 +31,7 @@ from training.build_sft_dataset import (
     content_hash,
     required_text,
 )
+from training.sft_motifs import MotifCaps, audit
 
 QUOTAS = {label: percent * 30 for label, percent in MANIFEST}
 FIELDS = {
@@ -42,12 +48,16 @@ BREAKS_CHARACTER = re.compile(
 )
 
 
-def sources(config: Path) -> list[Row]:
+def load_config(config: Path) -> tuple[list[Row], dict[str, int]]:
     """Validate all descriptors before opening any dataset."""
     data = json.loads(config.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or set(data) != {"sources"}:
+    if not isinstance(data, dict):
         raise ValueError("invalid config")
-    items = data["sources"]
+    items = data.pop("sources", None)
+    if data.keys() - {"fourgram_cap", "motif_cap"}:
+        raise ValueError("invalid config")
+    if any(type(value) is not int or value < 1 for value in data.values()):
+        raise ValueError("invalid cap")
     if not isinstance(items, list) or not items:
         raise ValueError("missing sources")
     for item in items:
@@ -68,7 +78,12 @@ def sources(config: Path) -> list[Row]:
             or any(v != v.strip() for v in item.values() if isinstance(v, str))
         ):
             raise ValueError("invalid or unapproved dataset")
-    return items
+    return items, data
+
+
+def sources(config: Path) -> list[Row]:
+    """Read the approved source descriptors from an assembly config."""
+    return load_config(config)[0]
 
 
 def records(root: Path, source: Row) -> Iterable[object]:
@@ -124,14 +139,26 @@ def candidate(raw: object) -> tuple[Row, str]:
     return dict(source_id=source_id, category=label, messages=raw["messages"]), digest
 
 
-def assemble(config: Path, output: Path) -> dict[str, dict[str, int]]:
+def assemble(
+    config: Path,
+    output: Path,
+    *,
+    fourgram_cap: int | None = None,
+    motif_cap: int | None = None,
+) -> dict[str, dict[str, int]]:
     """Count rejected records and validate all splits before creating output."""
     selected: dict[str, list[tuple[Row, Row]]] = {label: [] for label in QUOTAS}
     counts: Counter[str] = Counter()
     rejected: Counter[str] = Counter()
     ids: set[str] = set()
     hashes: set[str] = set()
-    for source in sources(config):
+    descriptors, limits = load_config(config)
+    if fourgram_cap is not None:
+        limits["fourgram_cap"] = fourgram_cap
+    if motif_cap is not None:
+        limits["motif_cap"] = motif_cap
+    caps = MotifCaps(**limits)
+    for source in descriptors:
         for index, raw in enumerate(records(config.parent, source), 1):
             try:
                 row, digest = candidate(raw)
@@ -143,6 +170,8 @@ def assemble(config: Path, output: Path) -> dict[str, dict[str, int]]:
                 rejected["duplicate"] += 1
             elif counts[label] >= QUOTAS[label]:
                 rejected["surplus"] += 1
+            elif reason := caps.rejection(row):
+                rejected[reason] += 1
             else:
                 assert isinstance(raw, dict)
                 ids.add(key)
@@ -174,11 +203,35 @@ def assemble(config: Path, output: Path) -> dict[str, dict[str, int]]:
 def main() -> None:
     """Report aggregate counts without logging input records or provider errors."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("config", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("config", type=Path, nargs="?")
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument(
+        "--fourgram-cap", type=int, help="Maximum rows per assistant 4-gram"
+    )
+    parser.add_argument("--motif-cap", type=int, help="Maximum rows per targeted motif")
+    parser.add_argument("--audit", type=Path, metavar="JSONL")
     args = parser.parse_args()
+    if args.audit:
+        if any(
+            v is not None
+            for v in (args.config, args.output, args.fourgram_cap, args.motif_cap)
+        ):
+            parser.error("--audit takes only a JSONL path")
+        try:
+            print(json.dumps(audit(args.audit), sort_keys=True))
+        except (OSError, ValueError):
+            parser.error("cannot read corpus JSONL")
+        return
+    if not args.config or not args.output:
+        parser.error("provide CONFIG and NEW_DIR or --audit JSONL")
     try:
-        print(json.dumps(assemble(args.config, args.output), sort_keys=True))
+        report = assemble(
+            args.config,
+            args.output,
+            fourgram_cap=args.fourgram_cap,
+            motif_cap=args.motif_cap,
+        )
+        print(json.dumps(report, sort_keys=True))
     except ValueError as error:
         if str(error).startswith("quota shortfall "):
             parser.error(str(error))
