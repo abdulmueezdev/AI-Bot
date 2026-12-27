@@ -23,8 +23,10 @@ OPTIONS: dict[str, Any] = dict(
     gradient_accumulation_steps=8,
     learning_rate=2e-4,
     num_train_epochs=3,
-    eval_strategy="epoch",
-    save_strategy="epoch",
+    eval_strategy="steps",
+    eval_steps=50,
+    save_strategy="steps",
+    save_steps=50,
     save_only_model=False,
     save_total_limit=2,
     load_best_model_at_end=True,
@@ -176,7 +178,14 @@ def build_trainer(splits: dict[str, list[Row]], output_dir: str) -> Any:
     return trainer
 
 
-def train_from_drive(root: Path, repo: str, used_cu: float, planned_cu: float) -> None:
+def train_from_drive(
+    root: Path,
+    repo: str,
+    used_cu: float,
+    planned_cu: float,
+    runtime_minutes: float = 60,
+    max_run_cu: float = 40,
+) -> None:
     """Validate builder output against the ordered corpus manifest before GPU access."""
     from training.sft_checkpoints import train
 
@@ -192,6 +201,8 @@ def train_from_drive(root: Path, repo: str, used_cu: float, planned_cu: float) -
         gpu=import_module("torch").cuda.get_device_name(0),
         used_cu=used_cu,
         planned_cu=planned_cu,
+        runtime_minutes=runtime_minutes,
+        max_run_cu=max_run_cu,
         api=import_module("huggingface_hub").HfApi(),
     )
 
@@ -205,6 +216,8 @@ def main() -> None:
     parser.add_argument("--repo")
     parser.add_argument("--used-cu", type=float)
     parser.add_argument("--planned-cu", type=float)
+    parser.add_argument("--max-run-cu", type=float, default=40, help="Per-run CU cap (default and maximum 40)")
+    parser.add_argument("--runtime-minutes", type=float, default=60)
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps(dict(model_name=MODEL, load_in_4bit=True, **OPTIONS)))
@@ -216,7 +229,12 @@ def main() -> None:
             parser.error("--colab requires --repo, --used-cu and --planned-cu")
         drive.mount("/content/drive")
         train_from_drive(
-            Path("/content/drive/MyDrive/sft"), args.repo, args.used_cu, args.planned_cu
+            Path("/content/drive/MyDrive/sft"),
+            args.repo,
+            args.used_cu,
+            args.planned_cu,
+            args.runtime_minutes,
+            args.max_run_cu,
         )
     finally:
         try:

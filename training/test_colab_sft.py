@@ -124,6 +124,9 @@ def test_trainer_setup(stack):
     from training.build_sft_dataset import build_splits
 
     trainer = build_trainer(build_splits(corpus()), "unused")
+    options = stack.SFTConfig.call_args.kwargs
+    assert options["eval_strategy"] == options["save_strategy"] == "steps"
+    assert options["save_steps"] == options["eval_steps"] == 50
     assert trainer.data_collator == "packed"
     assert stack.FastModel.from_pretrained.call_args.kwargs["load_in_4bit"]
     stack.FastModel.get_peft_model.assert_called_once()
@@ -191,7 +194,7 @@ def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
     def launch():
         """Run the selected entry with fresh arguments."""
         if entry == "notebook":
-            answers = iter(["owner/private", "190", "10"])
+            answers = iter(["owner/private", "190", "10", "60"])
             scope = {"input": lambda _: next(answers)}
             for program in programs:
                 exec(program, scope)
@@ -207,6 +210,8 @@ def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
                     "--used-cu",
                     "190",
                     "--planned-cu",
+                    "10",
+                    "--max-run-cu",
                     "10",
                 ],
             )

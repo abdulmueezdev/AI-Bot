@@ -5,6 +5,7 @@ import json
 import math
 import re
 import shutil
+from time import monotonic
 from importlib import import_module
 from pathlib import Path
 from typing import Any
@@ -45,10 +46,12 @@ def manifest(path: Path) -> dict[str, str]:
     return files
 
 
-def recover(root: Path, remote: Path) -> Path | None:
+def recover(root: Path, remote: Path | None = None) -> Path | None:
     """Merge verified snapshots by numeric step, isolating interrupted writes."""
     valid: dict[int, Path] = {}
     for source in (root, remote):
+        if source is None:
+            continue
         for path in source.glob("checkpoint-*"):
             if not re.fullmatch(r"checkpoint-[0-9]+", path.name):
                 continue
@@ -97,6 +100,8 @@ def run_sft(
     drive: Any,
     runtime: Any,
     api: Any,
+    runtime_minutes: float = 60,
+    max_run_cu: float = 40,
 ) -> Any:
     """Train on mounted Drive with operator budget estimates and a private HfApi repo."""
     try:
@@ -108,6 +113,8 @@ def run_sft(
             used_cu=used_cu,
             planned_cu=planned_cu,
             api=api,
+            runtime_minutes=runtime_minutes,
+            max_run_cu=max_run_cu,
         )
     finally:
         try:
@@ -116,14 +123,29 @@ def run_sft(
             runtime.unassign()
 
 
-def require_budget(gpu: str, used_cu: float, planned_cu: float) -> None:
-    """Reject non-L4 sessions and plans exceeding the monthly allowance."""
+def require_budget(
+    gpu: str,
+    used_cu: float,
+    planned_cu: float,
+    runtime_minutes: float = 60,
+    max_run_cu: float = 40,
+) -> float:
+    """Validate the L4 plan and reserve the last minute for checkpointing."""
     if gpu not in {"L4", "NVIDIA L4"} or not (
-        math.isfinite(used_cu)
+        all(
+            type(v) in (int, float) and math.isfinite(v)
+            for v in (used_cu, planned_cu, runtime_minutes, max_run_cu)
+        )
+        and runtime_minutes > 1
         and 0 <= used_cu < 200
-        and 0 < planned_cu <= 200 - used_cu
+        and 0 < planned_cu <= max_run_cu <= 40
+        and planned_cu <= 200 - used_cu
     ):
-        raise ValueError("Requires L4 and available monthly CU")
+        raise ValueError(
+            "Requires L4, available monthly CU, planned CU within the run cap "
+            "(at most 40 CU) and runtime over one minute"
+        )
+    return monotonic() + (runtime_minutes - 1) * 60
 
 
 def train(
@@ -135,9 +157,11 @@ def train(
     used_cu: float,
     planned_cu: float,
     api: Any,
+    runtime_minutes: float = 60,
+    max_run_cu: float = 40,
 ) -> Any:
     """Run inside the caller's guarded runtime, including checkpoint recovery."""
-    require_budget(gpu, used_cu, planned_cu)
+    deadline = require_budget(gpu, used_cu, planned_cu, runtime_minutes, max_run_cu)
     info = api.model_info(repo_id)
     if info.private is not True:
         raise ValueError("Private model repository required")
@@ -151,12 +175,11 @@ def train(
         allow_patterns=[prefix + "/checkpoint-*/*"],
     )
     resume = recover(root, Path(snapshot) / prefix)
+    check_time(deadline)
     trainer = build_trainer(splits, str(root))
 
-    def mirror(args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+    def mirror() -> None:
         """Publish the retained pair in one Hub commit after Trainer rotation."""
-        path = root / f"checkpoint-{state.global_step}"
-        (path / MARKER).write_text(json.dumps(manifest(path)))
         api.upload_folder(
             repo_id=repo_id,
             folder_path=str(root),
@@ -165,7 +188,51 @@ def train(
             delete_patterns=["checkpoint-*/*"],
         )
 
-    callback = import_module("transformers").TrainerCallback()
-    callback.on_save = mirror
+    return train_until(
+        trainer,
+        root,
+        resume,
+        deadline,
+        import_module("transformers").TrainerCallback(),
+        mirror,
+    )
+
+
+def check_time(deadline: float) -> None:
+    """Avoid starting expensive work after the cutoff."""
+    if monotonic() >= deadline:
+        raise TimeoutError("Colab checkpoint cutoff reached")
+
+
+def train_until(
+    trainer: Any,
+    root: Path,
+    resume: Path | None,
+    deadline: float,
+    callback: Any,
+    mirror: Any = None,
+) -> Any:
+    """Seal full snapshots before optional mirroring and stop at a step boundary."""
+    interrupted = False
+
+    def stop(args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+        nonlocal interrupted
+        if monotonic() >= deadline and state.global_step < state.max_steps:
+            control.should_save = control.should_training_stop = True
+            control.should_evaluate = False
+            interrupted = True
+
+    def seal(args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+        path = root / f"checkpoint-{state.global_step}"
+        (path / MARKER).write_text(json.dumps(manifest(path)))
+        if mirror:
+            mirror()
+
+    check_time(deadline)
+    callback.on_step_end = stop
+    callback.on_save = seal
     trainer.add_callback(callback)
-    return trainer.train(resume_from_checkpoint=str(resume) if resume else None)
+    result = trainer.train(resume_from_checkpoint=str(resume) if resume else None)
+    if interrupted:
+        raise TimeoutError("Resume from the last Colab checkpoint")
+    return result

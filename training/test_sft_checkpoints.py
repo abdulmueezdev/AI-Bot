@@ -39,6 +39,8 @@ def session(tmp_path, monkeypatch):
         gpu: str = "NVIDIA L4",
         used_cu: float = 190,
         planned_cu: float = 10,
+        runtime_minutes: float = 60,
+        max_run_cu: float = 40,
     ):
         releases = args["runtime"].unassign.call_count
         try:
@@ -49,6 +51,8 @@ def session(tmp_path, monkeypatch):
                 gpu=gpu,
                 used_cu=used_cu,
                 planned_cu=planned_cu,
+                runtime_minutes=runtime_minutes,
+                max_run_cu=max_run_cu,
                 **args,
             )
         finally:
@@ -66,6 +70,14 @@ def session(tmp_path, monkeypatch):
         dict(planned_cu=11),
         dict(used_cu=float("nan")),
         dict(planned_cu=0),
+        dict(used_cu=0, planned_cu=41),
+        dict(max_run_cu=9),
+        dict(max_run_cu=41),
+        dict(max_run_cu=float("nan")),
+        dict(planned_cu=float("inf")),
+        dict(runtime_minutes=1),
+        dict(runtime_minutes=float("nan")),
+        dict(runtime_minutes=float("inf")),
     ],
 )
 def test_preflight(session, changes):

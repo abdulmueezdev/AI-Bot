@@ -1,0 +1,7 @@
+# Verify with uv pip compile --python-version 3.12 training/requirements-colab.txt
+unsloth==2026.12.16
+unsloth_zoo==2026.12.13
+trl==0.29.0
+transformers==5.5.4
+peft==0.19.1
+bitsandbytes==0.49.2

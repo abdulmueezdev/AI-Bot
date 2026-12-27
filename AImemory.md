@@ -51,11 +51,11 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Sunday 02:00 UTC weekly-kto.yml serializes python -m training.weekly_kto --publish with contents read and issues write. KTO_ANCHORS_JSON must match the reviewed digest for eligible batches. CLI defaults to dry run.
 
-- Offline KTO checks the private weekly revision against canonical scrubbed votes and the pinned MyDrive/kto/anchors.json replay suffix before training. Shared L4 and 200 CU monthly guard applies.
+- Offline KTO checks the private weekly revision against canonical scrubbed votes and the pinned MyDrive/kto/anchors.json replay suffix before training. Both L4 trainers enforce 40 CU per run and 200 CU monthly. Runtime defaults to 60 minutes (--runtime-minutes for SFT). The first completed step in the last minute requests a save and stop.
 
 ## 3. Model/Corpus Registry
 
-- Gemma 4 12B KTO adapters stay in unshared MyDrive/kto/candidates/YYYY-Www for FLOW-7 evaluation only. No promotion.
+- Gemma 4 12B KTO adapters stay in unshared MyDrive/kto/candidates/YYYY-Www for FLOW-7 evaluation only. KTO resumes verified snapshots in MyDrive/kto/checkpoints/YYYY-Www for matching data and model. No promotion.
 
 - Kafka replay accepts only SHA-256 pinned human-authored JSON with source, prompt and completion per anchor. Synthetic tests only. No production manifest approved or pinned.
 
@@ -74,7 +74,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - CPU SFT CLI `python training/build_sft_dataset.py INPUT.jsonl NEW_DIR` accepts curated source_id, category and messages (optional system then user/assistant pairs). Outputs train/val/test JSONL with sha256 over trimmed turns. Sources and hashes are disjoint. Corpus mix is persona_dialogue 45%, letters 25%, diaries 15%, literary_qa 5%, character_llm_protective 10% (at least 150). Synthetic fixtures only.
 
-- Offline trainer targets unsloth/gemma-4-12b-it with 4-bit QLoRA, 2048-token packing and validation loss early stopping. CPU configuration smoke via python training/colab_sft_gemma4_12b.py --dry-run.
+- Offline trainer targets unsloth/gemma-4-12b-it with 4-bit QLoRA, 2048-token packing and validation loss early stopping with evaluation and full saves every 50 steps. CPU configuration smoke via python training/colab_sft_gemma4_12b.py --dry-run.
 
 - training.sft_checkpoints.run_sft requires mounted Drive, private Hub repo, L4 and supplied monthly used plus planned CU within 200. Recovery uses model, options and split fingerprints with file hashes.
 
@@ -87,7 +87,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 ## 4. Colab CU Ledger
 
-200 CU/mo cap. No usage measurements supplied.
+200 CU/mo cap, 40 CU/run. SFT `--max-run-cu` can lower the per-run cap. No usage measurements supplied.
 
 ## 5. GSD Module Board
 
@@ -152,6 +152,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-48 Reject truncated replies and restrict production CORS
   - [x] TASK-49 Enforce daily ETL chunk budget and add manifest builder
   - [x] TASK-50 Assemble the reviewed 3,000-example CPU SFT corpus
+  - [x] TASK-51 Cap Colab runs and make SFT and KTO checkpoints durable
 
 ## 6. Append-Only Execution Log
 
@@ -248,6 +249,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-49 complete. Rolling 930-chunk reservations, skipped-source guard and reviewed manifest builder verified. Pytest 28 ETL, 1 backend checkpoint and 11 SFT checkpoint passed. Disposable PostgreSQL, CLI dry runs, Ruff and strict mypy passed.
 
 - 2026-12-27 TASK-50 complete. CPU assembly verified with 3,000 synthetic records and mocked Hub loading. Pytest 93 training passed (17 focused). Assembly and split CLI smoke, Ruff, strict mypy and compilation passed.
+
+- 2026-12-27 TASK-51 complete. Enforced Colab caps, deadline saves and weekly Drive recovery. Pytest 100 training passed. CPU notebook and SFT CLI smoke, Python 3.12 dependency resolution, Ruff, compilation and mypy passed.
 
 # Archive
 

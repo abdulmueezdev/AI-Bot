@@ -1,0 +1,69 @@
+{
+  "id": "TASK-51",
+  "title": "Cap Colab runs and make SFT and KTO checkpoints durable",
+  "category": "feature",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-50"
+  ],
+  "description": "Keep the 200-CU monthly guard, add a 40-CU per-run limit and runtime deadline, pin Colab dependencies, and checkpoint SFT and KTO to Drive.",
+  "acceptanceCriteria": [
+    "Both trainers reject a planned run above 40 CU by default, monthly total above 200, and invalid values before model allocation.",
+    "Configurable wall-clock cutoff leaves recoverable state and nested cleanup still flushes Drive and requests runtime unassignment.",
+    "requirements-colab.txt pins explicit Unsloth, Unsloth Zoo, TRL, Transformers, PEFT and bitsandbytes versions with a dependency-resolution check.",
+    "SFT saves and evaluates every 50 steps and preserves checkpoint fingerprints and assistant-only masks.",
+    "KTO checkpoints and resumes under MyDrive/kto/checkpoints/YYYY-Www.",
+    "CPU dry runs and training tests pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Extend shared budget validation with a 40-CU per-run cap.",
+      "details": "Extend shared budget validation with a 40-CU per-run cap.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Add runtime deadline and a stop callback that checkpoints before cleanup.",
+      "details": "Add runtime deadline and a stop callback that checkpoints before cleanup.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Pin and resolve Colab package versions without downloading model weights.",
+      "details": "Pin and resolve Colab package versions without downloading model weights.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Use SFT step-based save and evaluation intervals of 50 while retaining masks and fingerprints.",
+      "details": "Use SFT step-based save and evaluation intervals of 50 while retaining masks and fingerprints.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Add durable KTO weekly checkpoint and resume paths.",
+      "details": "Add durable KTO weekly checkpoint and resume paths.",
+      "pass": true
+    },
+    {
+      "step": 6,
+      "description": "Update CPU notebook/script tests and run training tests and Ruff.",
+      "details": "Update CPU notebook/script tests and run training tests and Ruff.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}

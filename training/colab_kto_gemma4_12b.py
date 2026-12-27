@@ -1,15 +1,15 @@
 """Operator-started KTO on a frozen private weekly export."""
 
+import hashlib
 import json
 import re
 from importlib import import_module
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 
 from training import weekly_kto as job
 from training.colab_sft_gemma4_12b import MODEL, attach_adapter
-from training.sft_checkpoints import require_budget
+from training.sft_checkpoints import check_time, recover, require_budget, train_until
 
 
 def validate(data: bytes, manifest: bytes) -> list[job.Example]:
@@ -44,10 +44,12 @@ def validate(data: bytes, manifest: bytes) -> list[job.Example]:
     return expected
 
 
-def fit(rows: list[job.Example], output: str) -> Any:
-    """Train a fresh adapter without Hub writes or external reporting."""
+def fit(rows: list[job.Example], output: Path, deadline: float) -> Any:
+    """Train a weekly adapter without Hub writes or external reporting."""
     fast = import_module("unsloth").FastModel
-    trl = import_module("trl")
+    trl = import_module("trl.experimental.kto")
+    resume = recover(output)
+    check_time(deadline)
     model, processor = fast.from_pretrained(
         model_name=MODEL, load_in_4bit=True, max_seq_length=2048
     )
@@ -67,24 +69,43 @@ def fit(rows: list[job.Example], output: str) -> Any:
         processing_class=tokenizer,
         train_dataset=dataset,
         args=trl.KTOConfig(
-            output_dir=output,
+            output_dir=str(output),
             num_train_epochs=1,
             per_device_train_batch_size=2,
             gradient_accumulation_steps=4,
             learning_rate=5e-6,
             bf16=True,
             report_to="none",
-            save_strategy="no",
+            save_strategy="steps",
+            save_steps=50,
+            save_total_limit=2,
+            save_only_model=False,
             push_to_hub=False,
         ),
     )
-    trainer.train()
+    train_until(
+        trainer,
+        output,
+        resume,
+        deadline,
+        import_module("transformers").TrainerCallback(),
+    )
     return trainer.model
 
 
-def run(root: Path, repo: str, week: str, used: float, planned: float) -> None:
+def run(
+    root: Path,
+    repo: str,
+    week: str,
+    used: float,
+    planned: float,
+    runtime_minutes: float = 60,
+    max_run_cu: float = 40,
+) -> None:
     """Read one private Hub revision and retain only a new Drive candidate."""
-    require_budget(import_module("torch").cuda.get_device_name(0), used, planned)
+    deadline = require_budget(
+        import_module("torch").cuda.get_device_name(0), used, planned, runtime_minutes, max_run_cu
+    )
     if not re.fullmatch(r"[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])", week):
         raise ValueError("Invalid week")
     api = import_module("huggingface_hub").HfApi()
@@ -101,7 +122,15 @@ def run(root: Path, repo: str, week: str, used: float, planned: float) -> None:
     target = root / "candidates" / week
     if target.exists():
         raise FileExistsError("Candidate already exists")
-    with TemporaryDirectory() as output:
-        model = fit(rows, output)
-        target.mkdir(parents=True)
-        model.save_pretrained(str(target), safe_serialization=True)
+    output = root / "checkpoints" / week
+    fingerprint = hashlib.sha256(MODEL.encode() + job.serialize(rows)).hexdigest()
+    identity = output / "fingerprint"
+    if output.exists():
+        if identity.read_text() != fingerprint:
+            raise ValueError("Weekly checkpoint data changed")
+    else:
+        output.mkdir(parents=True)
+        identity.write_text(fingerprint)
+    model = fit(rows, output, deadline)
+    target.mkdir(parents=True)
+    model.save_pretrained(str(target), safe_serialization=True)
