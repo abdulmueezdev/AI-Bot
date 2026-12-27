@@ -1,0 +1,56 @@
+{
+  "intents": {
+    "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk": {
+      "binding": {
+        "flow": "drive-submitting-a-philosophical-prompt-streams-a-kafk"
+      },
+      "declaredAt": 1798324880813,
+      "id": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk",
+      "provenBy": {
+        "at": 1798329619368,
+        "grade": "asserted",
+        "verdictId": "flow_replay:drive-submitting-a-philosophical-prompt-streams-a-kafk:1798329619368"
+      },
+      "state": "proved",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/chat/stream/alucard (200) with feedback controls and zero console errors",
+      "status": "proved",
+      "subject": "drive-submitting-a-philosophical-prompt",
+      "surface": {
+        "flow": "drive-submitting-a-philosophical-prompt-streams-a-kafk"
+      },
+      "updatedAt": 1798329619372
+    },
+    "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk-1d4710": {
+      "binding": {
+        "flow": "drive-submitting-a-philosophical-prompt-streams-a-kafk-1d4710"
+      },
+      "declaredAt": 1798326983943,
+      "id": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk-1d4710",
+      "state": "bound",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/chat/stream/alucard (200) with feedback controls and zero console errors",
+      "status": "proposed",
+      "subject": "drive-submitting-a-philosophical-prompt",
+      "surface": {
+        "flow": "drive-submitting-a-philosophical-prompt-streams-a-kafk-1d4710"
+      },
+      "updatedAt": 1798326983954
+    },
+    "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk-ed4cf4": {
+      "binding": {
+        "flow": "drive-submitting-a-philosophical-prompt-streams-a-kafk-ed4cf4"
+      },
+      "declaredAt": 1798324955218,
+      "id": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk-ed4cf4",
+      "state": "bound",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/chat/stream/alucard (200) with feedback controls and zero console errors",
+      "status": "proposed",
+      "subject": "drive-submitting-a-philosophical-prompt",
+      "surface": {
+        "flow": "drive-submitting-a-philosophical-prompt-streams-a-kafk-ed4cf4"
+      },
+      "updatedAt": 1798324955236
+    }
+  },
+  "subject": "drive-submitting-a-philosophical-prompt",
+  "version": 1
+}

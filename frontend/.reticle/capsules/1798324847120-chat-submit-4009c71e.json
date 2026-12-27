@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "origin": "failed-assert",
+  "expected": "a /api/chat/stream/alucard → 200 AND element \"assistant-message\" AND element \"feedback-up\" AND element \"message-sources-button\" AND console",
+  "observed": "no request to /api/chat/stream/alucard",
+  "steps": [
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "testid",
+        "value": "chat-submit",
+        "source": {
+          "file": "components/ChatInput.tsx",
+          "line": 78,
+          "column": 10
+        }
+      },
+      "action": "click"
+    }
+  ],
+  "id": "1798324847120-chat-submit-4009c71e",
+  "createdAt": 1798324847120,
+  "seen": 1,
+  "lastSeenAt": 1798324847120
+}

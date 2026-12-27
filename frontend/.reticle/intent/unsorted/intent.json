@@ -1,0 +1,48 @@
+{
+  "intents": {
+    "inline:clicking-forget-opens-the-irreversible-alertdial-da09e7eb": {
+      "binding": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "element",
+            "query": {
+              "testid": "forget-memory-dialog"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "confirm-forget-memory"
+            }
+          },
+          {
+            "absent": true,
+            "kind": "console",
+            "level": "error"
+          }
+        ]
+      },
+      "declaredAt": 1798324877824,
+      "id": "inline:clicking-forget-opens-the-irreversible-alertdial-da09e7eb",
+      "provenBy": {
+        "at": 1798329593703,
+        "grade": "presence",
+        "runId": "drive-8f0ff6840889d0af",
+        "verdictId": "reticle_act_and_wait:1798329593703"
+      },
+      "state": "proved",
+      "statement": "Clicking Forget opens the irreversible AlertDialog confirmation guard",
+      "status": "proved",
+      "subject": "unsorted",
+      "surface": {
+        "files": [
+          "components/ArchiveDrawer.tsx"
+        ]
+      },
+      "updatedAt": 1798329593709
+    }
+  },
+  "subject": "unsorted",
+  "version": 1
+}

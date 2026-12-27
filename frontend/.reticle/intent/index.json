@@ -1,0 +1,59 @@
+{
+  "entries": [
+    {
+      "id": "inline:clicking-thumbs-up-sends-post-api-feedback-200-a-3ff34362",
+      "statement": "Clicking thumbs-up sends POST /api/feedback (200) and persists aria-pre…",
+      "status": "proved",
+      "subject": "api"
+    },
+    {
+      "id": "inline:confirming-forget-permanently-executes-delete-ap-a5b8ac45",
+      "statement": "Confirming Forget permanently executes DELETE /api/memories/{id} (200)…",
+      "status": "proved",
+      "subject": "api"
+    },
+    {
+      "id": "inline:get-api-keepalive-returns-http-200-via-backend-g-3059c380",
+      "statement": "GET /api/keepalive returns HTTP 200 via backend GET /health with zero c…",
+      "status": "proved",
+      "subject": "api"
+    },
+    {
+      "id": "inline:opening-archive-drawer-calls-get-api-memories-20-eeb1c0b0",
+      "statement": "Opening Archive drawer calls GET /api/memories (200) and renders user-s…",
+      "status": "proved",
+      "subject": "api"
+    },
+    {
+      "id": "inline:submitting-a-philosophical-prompt-streams-a-kafk-de591307",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/…",
+      "status": "proved",
+      "subject": "api"
+    },
+    {
+      "id": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/…",
+      "status": "proved",
+      "subject": "drive-submitting-a-philosophical-prompt"
+    },
+    {
+      "id": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk-1d4710",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/…",
+      "status": "proposed",
+      "subject": "drive-submitting-a-philosophical-prompt"
+    },
+    {
+      "id": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk-ed4cf4",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/…",
+      "status": "proposed",
+      "subject": "drive-submitting-a-philosophical-prompt"
+    },
+    {
+      "id": "inline:clicking-forget-opens-the-irreversible-alertdial-da09e7eb",
+      "statement": "Clicking Forget opens the irreversible AlertDialog confirmation guard",
+      "status": "proved",
+      "subject": "unsorted"
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,236 @@
+{
+  "intents": {
+    "inline:clicking-thumbs-up-sends-post-api-feedback-200-a-3ff34362": {
+      "binding": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "status": 200,
+            "urlContains": "/api/feedback"
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "feedback-up"
+            },
+            "state": "pressed"
+          },
+          {
+            "absent": true,
+            "kind": "console",
+            "level": "error"
+          }
+        ]
+      },
+      "declaredAt": 1798324874797,
+      "id": "inline:clicking-thumbs-up-sends-post-api-feedback-200-a-3ff34362",
+      "provenBy": {
+        "at": 1798329590805,
+        "grade": "net",
+        "runId": "drive-8f0ff6840889d0af",
+        "verdictId": "reticle_act_and_wait:1798329590805"
+      },
+      "state": "proved",
+      "statement": "Clicking thumbs-up sends POST /api/feedback (200) and persists aria-pressed=true with zero console errors",
+      "status": "proved",
+      "subject": "api",
+      "surface": {
+        "files": [
+          "components/FeedbackControls.tsx"
+        ]
+      },
+      "updatedAt": 1798329590811
+    },
+    "inline:confirming-forget-permanently-executes-delete-ap-a5b8ac45": {
+      "binding": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "method": "DELETE",
+            "status": 200,
+            "urlContains": "/api/memories/"
+          },
+          {
+            "kind": "not",
+            "predicate": {
+              "kind": "element",
+              "query": {
+                "testid": "forget-memory-dialog"
+              },
+              "state": "visible"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "name": "Remembered Facts (1)",
+              "role": "tab"
+            }
+          },
+          {
+            "absent": true,
+            "kind": "console",
+            "level": "error"
+          }
+        ]
+      },
+      "declaredAt": 1798324879225,
+      "id": "inline:confirming-forget-permanently-executes-delete-ap-a5b8ac45",
+      "provenBy": {
+        "at": 1798329595313,
+        "grade": "net",
+        "runId": "drive-8f0ff6840889d0af",
+        "verdictId": "reticle_act_and_wait:1798329595313"
+      },
+      "state": "proved",
+      "statement": "Confirming Forget permanently executes DELETE /api/memories/{id} (200) and closes the AlertDialog",
+      "status": "proved",
+      "subject": "api",
+      "surface": {
+        "files": [
+          "components/ForgetMemoryDialog.tsx"
+        ]
+      },
+      "updatedAt": 1798329595322
+    },
+    "inline:get-api-keepalive-returns-http-200-via-backend-g-3059c380": {
+      "binding": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "status": 200,
+            "urlContains": "/api/keepalive"
+          },
+          {
+            "absent": true,
+            "kind": "console",
+            "level": "error"
+          }
+        ]
+      },
+      "declaredAt": 1798325015512,
+      "id": "inline:get-api-keepalive-returns-http-200-via-backend-g-3059c380",
+      "provenBy": {
+        "at": 1798329596626,
+        "grade": "net",
+        "runId": "drive-8f0ff6840889d0af",
+        "verdictId": "reticle_assert:1798329596626"
+      },
+      "state": "proved",
+      "statement": "GET /api/keepalive returns HTTP 200 via backend GET /health with zero console errors",
+      "status": "proved",
+      "subject": "api",
+      "surface": {
+        "files": [
+          "components/ForgetMemoryDialog.tsx"
+        ]
+      },
+      "updatedAt": 1798329596630
+    },
+    "inline:opening-archive-drawer-calls-get-api-memories-20-eeb1c0b0": {
+      "binding": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "status": 200,
+            "urlContains": "/api/memories"
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "archive-drawer"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "memory-item"
+            }
+          },
+          {
+            "absent": true,
+            "kind": "console",
+            "level": "error"
+          }
+        ]
+      },
+      "declaredAt": 1798324876323,
+      "id": "inline:opening-archive-drawer-calls-get-api-memories-20-eeb1c0b0",
+      "provenBy": {
+        "at": 1798329592226,
+        "grade": "net",
+        "runId": "drive-8f0ff6840889d0af",
+        "verdictId": "reticle_act_and_wait:1798329592226"
+      },
+      "state": "proved",
+      "statement": "Opening Archive drawer calls GET /api/memories (200) and renders user-scoped facts inside the dialog",
+      "status": "proved",
+      "subject": "api",
+      "surface": {
+        "files": [
+          "components/ChatHeader.tsx"
+        ]
+      },
+      "updatedAt": 1798329592259
+    },
+    "inline:submitting-a-philosophical-prompt-streams-a-kafk-de591307": {
+      "binding": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "status": 200,
+            "urlContains": "/api/chat/stream/alucard"
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "assistant-message"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "feedback-up"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "message-sources-button"
+            }
+          },
+          {
+            "absent": true,
+            "kind": "console",
+            "level": "error"
+          }
+        ]
+      },
+      "declaredAt": 1798324796335,
+      "id": "inline:submitting-a-philosophical-prompt-streams-a-kafk-de591307",
+      "provenBy": {
+        "at": 1798329589319,
+        "grade": "net",
+        "runId": "drive-8f0ff6840889d0af",
+        "verdictId": "reticle_act_and_wait:1798329589319"
+      },
+      "state": "proved",
+      "statement": "Submitting a philosophical prompt streams a Kafka reply from POST /api/chat/stream/alucard (200) with feedback controls and zero console errors",
+      "status": "proved",
+      "subject": "api",
+      "surface": {
+        "files": [
+          "components/ChatInput.tsx"
+        ]
+      },
+      "updatedAt": 1798329589324
+    }
+  },
+  "subject": "api",
+  "version": 1
+}

@@ -1,0 +1,280 @@
+{
+  "version": 2,
+  "name": "drive-submitting-a-philosophical-prompt-streams-a-kafk",
+  "projectId": "frontend-a5a0e2fc",
+  "createdAt": 1798324880808,
+  "steps": [
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "testid",
+        "value": "chat-input",
+        "source": {
+          "file": "components/ChatInput.tsx",
+          "line": 66,
+          "column": 10
+        }
+      },
+      "args": {
+        "value": "What does Marcus Aurelius say about waiting before a verdict?"
+      },
+      "action": "fill",
+      "page": "/",
+      "source": {
+        "file": "components/ChatInput.tsx",
+        "line": 66
+      }
+    },
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "testid",
+        "value": "chat-submit",
+        "source": {
+          "file": "components/ChatInput.tsx",
+          "line": 78,
+          "column": 10
+        }
+      },
+      "args": {},
+      "action": "click",
+      "expect": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "urlContains": "/api/chat/stream/alucard",
+            "status": 200
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "assistant-message"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "feedback-up"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "message-sources-button"
+            }
+          },
+          {
+            "kind": "console",
+            "level": "error",
+            "absent": true
+          }
+        ]
+      },
+      "timeoutMs": 50000,
+      "page": "/",
+      "writes": true,
+      "source": {
+        "file": "components/ChatInput.tsx",
+        "line": 78
+      }
+    },
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "testid",
+        "value": "feedback-up",
+        "source": {
+          "file": "components/FeedbackControls.tsx",
+          "line": 32,
+          "column": 12
+        }
+      },
+      "args": {},
+      "action": "click",
+      "expect": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "urlContains": "/api/feedback",
+            "status": 200
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "feedback-up"
+            },
+            "state": "pressed"
+          },
+          {
+            "kind": "console",
+            "level": "error",
+            "absent": true
+          }
+        ]
+      },
+      "timeoutMs": 15000,
+      "page": "/",
+      "writes": true,
+      "source": {
+        "file": "components/FeedbackControls.tsx",
+        "line": 32
+      }
+    },
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "testid",
+        "value": "open-archive-drawer",
+        "source": {
+          "file": "components/ChatHeader.tsx",
+          "line": 43,
+          "column": 10
+        }
+      },
+      "args": {},
+      "action": "click",
+      "expect": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "urlContains": "/api/memories",
+            "status": 200
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "archive-drawer"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "memory-item"
+            }
+          },
+          {
+            "kind": "console",
+            "level": "error",
+            "absent": true
+          }
+        ]
+      },
+      "timeoutMs": 15000,
+      "page": "/",
+      "source": {
+        "file": "components/ChatHeader.tsx",
+        "line": 43
+      }
+    },
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "role",
+        "role": "button",
+        "name": "Forget memory: The reader prefers concise evening correspondence.",
+        "within": [
+          "listitem",
+          "list"
+        ]
+      },
+      "args": {},
+      "action": "click",
+      "source": {
+        "file": "components/ArchiveDrawer.tsx",
+        "line": 240
+      },
+      "expect": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "element",
+            "query": {
+              "testid": "forget-memory-dialog"
+            }
+          },
+          {
+            "kind": "element",
+            "query": {
+              "testid": "confirm-forget-memory"
+            }
+          },
+          {
+            "kind": "console",
+            "level": "error",
+            "absent": true
+          }
+        ]
+      },
+      "timeoutMs": 10000,
+      "page": "/"
+    },
+    {
+      "tool": "reticle_act",
+      "anchor": {
+        "kind": "testid",
+        "value": "confirm-forget-memory",
+        "source": {
+          "file": "components/ForgetMemoryDialog.tsx",
+          "line": 56,
+          "column": 12
+        }
+      },
+      "args": {},
+      "action": "click",
+      "expect": {
+        "kind": "allOf",
+        "predicates": [
+          {
+            "kind": "net",
+            "method": "DELETE",
+            "urlContains": "/api/memories/",
+            "status": 200
+          },
+          {
+            "kind": "not",
+            "predicate": {
+              "kind": "element",
+              "query": {
+                "testid": "forget-memory-dialog"
+              },
+              "state": "visible"
+            }
+          },
+          {
+            "kind": "console",
+            "level": "error",
+            "absent": true
+          }
+        ]
+      },
+      "timeoutMs": 15000,
+      "page": "/",
+      "writes": true,
+      "source": {
+        "file": "components/ForgetMemoryDialog.tsx",
+        "line": 56
+      }
+    }
+  ],
+  "startPath": "/",
+  "intent": "Submitting a philosophical prompt streams a Kafka reply from POST /api/chat/stream/alucard (200) with feedback controls and zero console errors",
+  "requires": [
+    {
+      "kind": "route",
+      "pathname": "/"
+    }
+  ],
+  "ensures": [
+    {
+      "kind": "route",
+      "pathname": "/"
+    }
+  ],
+  "author": {
+    "agent": "gsd05-verifier"
+  },
+  "intentId": "flow:drive-submitting-a-philosophical-prompt-streams-a-kafk"
+}

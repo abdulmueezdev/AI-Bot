@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_backend_supabase_migrations_007_lock_legacy_memory_tables_sql", "label": "007_lock_legacy_memory_tables.sql", "file_type": "code", "source_file": "backend/supabase/migrations/007_lock_legacy_memory_tables.sql", "source_location": null}], "edges": []}
