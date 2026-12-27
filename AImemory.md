@@ -70,6 +70,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - Offline documents use gemini-embedding-001, RETRIEVAL_DOCUMENT, 512 dimensions, up to 25 per request at least 25 seconds apart. Reserve 30K estimated tokens per rolling minute and 1,000 attempts per rolling day.
 
+- CPU assembly via `python -m training.prepare_sft_corpus CONFIG.json NEW_DIR` writes corpus.jsonl and provenance.jsonl for 3,000 unique reviewed sources dated before 1924-06-01. Local JSONL and explicitly approved commit-pinned Hub datasets require external review. Only fixtures verified.
+
 - CPU SFT CLI `python training/build_sft_dataset.py INPUT.jsonl NEW_DIR` accepts curated source_id, category and messages (optional system then user/assistant pairs). Outputs train/val/test JSONL with sha256 over trimmed turns. Sources and hashes are disjoint. Corpus mix is persona_dialogue 45%, letters 25%, diaries 15%, literary_qa 5%, character_llm_protective 10% (at least 150). Synthetic fixtures only.
 
 - Offline trainer targets unsloth/gemma-4-12b-it with 4-bit QLoRA, 2048-token packing and validation loss early stopping. CPU configuration smoke via python training/colab_sft_gemma4_12b.py --dry-run.
@@ -149,6 +151,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-47 Lock owner message and feedback snapshot provenance
   - [x] TASK-48 Reject truncated replies and restrict production CORS
   - [x] TASK-49 Enforce daily ETL chunk budget and add manifest builder
+  - [x] TASK-50 Assemble the reviewed 3,000-example CPU SFT corpus
 
 ## 6. Append-Only Execution Log
 
@@ -243,6 +246,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-48 complete. Rejected truncated replies before persistence and restricted CORS. Pytest 269 backend passed (27 focused). JSON/SSE and preflight smoke, Render YAML, Ruff and mypy passed.
 
 - 2026-12-27 TASK-49 complete. Rolling 930-chunk reservations, skipped-source guard and reviewed manifest builder verified. Pytest 28 ETL, 1 backend checkpoint and 11 SFT checkpoint passed. Disposable PostgreSQL, CLI dry runs, Ruff and strict mypy passed.
+
+- 2026-12-27 TASK-50 complete. CPU assembly verified with 3,000 synthetic records and mocked Hub loading. Pytest 93 training passed (17 focused). Assembly and split CLI smoke, Ruff, strict mypy and compilation passed.
 
 # Archive
 

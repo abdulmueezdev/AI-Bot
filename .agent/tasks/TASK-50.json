@@ -1,0 +1,62 @@
+{
+  "id": "TASK-50",
+  "title": "Assemble the reviewed 3,000-example CPU SFT corpus",
+  "category": "feature",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-49"
+  ],
+  "description": "Add CPU-only assembly from reviewed local and explicitly configured approved Hugging Face sources with exact category quotas and deterministic provenance.",
+  "acceptanceCriteria": [
+    "Resume the two untracked assemble_sft_dataset files from the interrupted TASK-50 run, renaming them to training/prepare_sft_corpus.py and training/test_prepare_sft_corpus.py. Require dates strictly before 1924-06-01. Use persona_dialogue, letters, diaries, literary_qa, character_llm_protective in that order, with exactly 1350/750/450/150/300 records from explicit source config.",
+    "Source records retain provenance and unique source IDs; malformed, unreviewed, post-1924, duplicate and character-guard-failing records are rejected with aggregate reason counts.",
+    "Output passes build_sft_dataset.py and remains source-disjoint across train, validation and test splits.",
+    "Offline tests use fixtures or mocked dataset loading without network, secrets, GPU or live service access.",
+    "Builder and training tests plus Ruff pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Define a small explicit source-config schema for local and approved Hugging Face dataset records.",
+      "details": "Define a small explicit source-config schema for local and approved Hugging Face dataset records.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Implement CPU loading, provenance and temporal/character filters, deduplication and exact quotas.",
+      "details": "Implement CPU loading, provenance and temporal/character filters, deduplication and exact quotas.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Emit validated JSONL and reuse existing split validation.",
+      "details": "Emit validated JSONL and reuse existing split validation.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Test ratios, source overlap, duplicates, bad schema and date boundaries offline.",
+      "details": "Test ratios, source overlap, duplicates, bad schema and date boundaries offline.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Run training and builder tests plus Ruff.",
+      "details": "Run training and builder tests plus Ruff.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}
