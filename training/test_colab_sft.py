@@ -135,7 +135,10 @@ def test_trainer_setup(stack):
     assert_masked(trainer)
 
 
-def test_keep_runtime_leaves_drive_available(monkeypatch):
+@pytest.mark.parametrize("failure", [None, RuntimeError("training failed")])
+def test_keep_runtime_only_after_success(
+    monkeypatch: pytest.MonkeyPatch, failure: RuntimeError | None
+) -> None:
     import sys
     from unittest.mock import Mock
 
@@ -147,7 +150,7 @@ def test_keep_runtime_leaves_drive_available(monkeypatch):
         "google.colab.runtime": colab.runtime,
     }
     monkeypatch.setattr(script, "import_module", lambda name: modules[name])
-    monkeypatch.setattr(script, "train_from_drive", lambda *args: None)
+    monkeypatch.setattr(script, "train_from_drive", Mock(side_effect=failure))
     monkeypatch.setattr(
         sys,
         "argv",
@@ -165,6 +168,12 @@ def test_keep_runtime_leaves_drive_available(monkeypatch):
             "--keep-runtime",
         ],
     )
+    if failure:
+        with pytest.raises(RuntimeError, match="training failed"):
+            script.main()
+        colab.drive.flush_and_unmount.assert_called_once_with()
+        colab.runtime.unassign.assert_called_once_with()
+        return
     script.main()
     colab.drive.mount.assert_called_once_with("/content/drive")
     colab.drive.flush_and_unmount.assert_not_called()

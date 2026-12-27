@@ -234,6 +234,7 @@ def main() -> None:
         return
     drive = import_module("google.colab.drive")
     runtime = import_module("google.colab.runtime")
+    succeeded = False
     try:
         if not args.repo or args.used_cu is None or args.planned_cu is None:
             parser.error("--colab requires --repo, --used-cu and --planned-cu")
@@ -246,8 +247,9 @@ def main() -> None:
             args.runtime_minutes,
             args.max_run_cu,
         )
+        succeeded = True
     finally:
-        if not args.keep_runtime:
+        if not (args.keep_runtime and succeeded):
             try:
                 drive.flush_and_unmount()
             finally:

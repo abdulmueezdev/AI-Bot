@@ -1,20 +1,24 @@
 """Generate deterministic batched replies for the locked Kafka evaluation suite."""
 
 import argparse
+import inspect
 import json
+import re
 import sys
 from collections.abc import Iterator, Sequence
 from importlib import import_module
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TextIO, TypedDict
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval.run_suite import FIXTURES, load_fixture
+from training.sft_checkpoints import resolve_best_checkpoint
 
 FIXTURE_NAMES = ("eqbench", "personagym", "timechara", "honeyhive")
 BATCH_SIZE = 4
+SYSTEM_PROMPT = "You are Franz Kafka in Prague before June 1924. Respond concisely in character with quiet irony, grounded observation, and pre-1924 knowledge only."
 
 
 class Prompt(TypedDict):
@@ -40,9 +44,7 @@ def locked_prompts(fixtures: Path = FIXTURES) -> list[Prompt]:
     return prompts
 
 
-def prompt_batches(
-    prompts: list[Prompt], size: int = BATCH_SIZE
-) -> Iterator[list[Prompt]]:
+def prompt_batches(prompts: list[Prompt], size: int) -> Iterator[list[Prompt]]:
     """Preserve fixture order while splitting prompts into fixed-size batches."""
     if size < 1:
         raise ValueError("Batch size must be positive")
@@ -50,44 +52,109 @@ def prompt_batches(
         yield prompts[start : start + size]
 
 
-def generate_replies(
-    base_model: str, adapter_path: Path, prompts: list[Prompt]
-) -> list[Candidate]:
-    """Run greedy 4-bit adapter inference in deterministic batches."""
+def apply_chat_template(
+    tokenizer: Any, conversations: list[list[dict[str, str]]]
+) -> Any:
+    """Disable Gemma thinking where supported and render with tokenizer fallback."""
+    render = tokenizer.apply_chat_template
+    kwargs: dict[str, object] = dict(
+        tokenize=True,
+        add_generation_prompt=True,
+        padding=True,
+        return_dict=True,
+        return_tensors="pt",
+    )
+    try:
+        parameters = inspect.signature(render).parameters.values()
+        supports_thinking = any(
+            parameter.name == "enable_thinking"
+            or parameter.kind is inspect.Parameter.VAR_KEYWORD
+            for parameter in parameters
+        )
+    except (TypeError, ValueError):
+        supports_thinking = False
+    if supports_thinking:
+        kwargs["enable_thinking"] = False
+    try:
+        return render(conversations, **kwargs)
+    except TypeError:
+        kwargs.pop("enable_thinking", None)
+        return render(conversations, **kwargs)
+
+
+def conversations_for(batch: list[Prompt]) -> list[list[dict[str, str]]]:
+    """Use the same system/user turn prefix as the SFT examples."""
+    return [
+        [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": row["prompt"]},
+        ]
+        for row in batch
+    ]
+
+
+def clean_response(response: str) -> str:
+    """Remove a residual Gemma thought channel before saving the answer."""
+    return re.sub(
+        r"<\|channel(?:\|)?>thought\b.*?(?:<\|channel(?:\|)?>|<channel\|>)",
+        "",
+        response,
+        flags=re.DOTALL,
+    ).strip()
+
+
+def inference_model(base_model: str, adapter_path: Path) -> tuple[Any, Any]:
+    """Load through Unsloth, with a Transformers 4-bit fallback."""
+    torch = import_module("torch")
+    fast = None
+    try:
+        fast = import_module("unsloth").FastModel
+    except ModuleNotFoundError as error:
+        if error.name != "unsloth":
+            raise
+    if fast is None:
+        transformers = import_module("transformers")
+        processor = transformers.AutoTokenizer.from_pretrained(base_model)
+        quantization = transformers.BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16
+        )
+        model = transformers.AutoModelForCausalLM.from_pretrained(
+            base_model,
+            device_map="auto",
+            quantization_config=quantization,
+            torch_dtype=torch.bfloat16,
+            use_safetensors=True,
+        )
+    else:
+        model, processor = fast.from_pretrained(
+            model_name=base_model, load_in_4bit=True, max_seq_length=2048
+        )
+    model = import_module("peft").PeftModel.from_pretrained(
+        model, str(adapter_path.resolve()), local_files_only=True
+    )
+    if fast is not None:
+        model = fast.for_inference(model) or model
+    model.eval()
+    return model, getattr(processor, "tokenizer", processor)
+
+
+def generate_batches(
+    base_model: str, adapter_path: Path, prompts: list[Prompt], batch_size: int
+) -> Iterator[list[Candidate]]:
+    """Yield finished batches so a later inference failure preserves earlier rows."""
     if not all(
         (adapter_path / name).is_file()
         for name in ("adapter_config.json", "adapter_model.safetensors")
     ):
         raise ValueError("A local PEFT adapter directory is required")
-    transformers = import_module("transformers")
-    peft = import_module("peft")
+    model, tokenizer = inference_model(base_model, adapter_path)
     torch = import_module("torch")
-    tokenizer = transformers.AutoTokenizer.from_pretrained(base_model)
     tokenizer.padding_side = "left"
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = transformers.AutoModelForCausalLM.from_pretrained(
-        base_model,
-        device_map="auto",
-        load_in_4bit=True,
-        torch_dtype=torch.bfloat16,
-        use_safetensors=True,
-    )
-    model = peft.PeftModel.from_pretrained(
-        model, str(adapter_path.resolve()), local_files_only=True
-    )
-    model.eval()
-    replies: list[Candidate] = []
-    for batch in prompt_batches(prompts):
-        conversations = [[{"role": "user", "content": row["prompt"]}] for row in batch]
-        inputs = tokenizer.apply_chat_template(
-            conversations,
-            tokenize=True,
-            add_generation_prompt=True,
-            padding=True,
-            return_dict=True,
-            return_tensors="pt",
-        ).to(model.device)
+    for batch in prompt_batches(prompts, batch_size):
+        conversations = conversations_for(batch)
+        inputs = apply_chat_template(tokenizer, conversations).to(model.device)
         with torch.inference_mode():
             outputs = model.generate(
                 **inputs,
@@ -96,35 +163,51 @@ def generate_replies(
                 pad_token_id=tokenizer.pad_token_id,
             )
         prompt_width = inputs["input_ids"].shape[-1]
+        replies = []
         for row, tokens in zip(batch, outputs, strict=True):
-            response = tokenizer.decode(
-                tokens[prompt_width:], skip_special_tokens=True
-            ).strip()
+            response = clean_response(
+                tokenizer.decode(tokens[prompt_width:], skip_special_tokens=True)
+            )
             if not response:
                 raise ValueError(f"Empty adapter response for {row['id']}")
             replies.append(Candidate(id=row["id"], response=response))
-    return replies
+        yield replies
+
+
+def write_rows(stream: TextIO, rows: list[Candidate]) -> None:
+    """Append one completed inference batch to the candidate file."""
+    for row in rows:
+        stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+    stream.flush()
 
 
 def write_jsonl(path: Path, rows: list[Candidate]) -> None:
     """Write the exact id/response JSONL accepted by run_suite."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as stream:
-        for row in rows:
-            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+        write_rows(stream, rows)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Generate candidate JSONL or validate the locked prompts without a model."""
+    """Generate candidate JSONL or validate locked prompts without loading a model."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-model", help="Gemma base model ID or local directory")
     parser.add_argument(
         "--adapter-path", type=Path, help="Local PEFT adapter directory"
     )
+    parser.add_argument("--checkpoint-root", type=Path)
     parser.add_argument("--output-jsonl", type=Path)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     prompts = locked_prompts()
+    if args.limit is not None:
+        if args.limit < 1:
+            parser.error("--limit must be positive")
+        prompts = prompts[: args.limit]
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
     if args.dry_run:
         if args.output_jsonl:
             write_jsonl(
@@ -138,16 +221,33 @@ def main(argv: Sequence[str] | None = None) -> None:
             )
         print(f"Validated {len(prompts)} locked prompts; model loading skipped.")
         return
-    if not args.base_model or not args.adapter_path or not args.output_jsonl:
-        parser.error("--base-model, --adapter-path and --output-jsonl are required")
-    try:
-        rows: list[Candidate] = generate_replies(
-            args.base_model, args.adapter_path, prompts
+    if (
+        not args.base_model
+        or not args.output_jsonl
+        or bool(args.adapter_path) == bool(args.checkpoint_root)
+    ):
+        parser.error(
+            "provide --base-model, --output-jsonl and exactly one adapter source"
         )
-        write_jsonl(args.output_jsonl, rows)
+    try:
+        adapter_path = (
+            resolve_best_checkpoint(args.checkpoint_root)
+            if args.checkpoint_root
+            else args.adapter_path
+        )
+        if adapter_path is None:
+            raise ValueError("Adapter path is required")
+        args.output_jsonl.parent.mkdir(parents=True, exist_ok=True)
+        count = 0
+        with args.output_jsonl.open("w", encoding="utf-8") as stream:
+            for batch in generate_batches(
+                args.base_model, adapter_path, prompts, args.batch_size
+            ):
+                write_rows(stream, batch)
+                count += len(batch)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(f"Wrote {len(rows)} candidate replies to {args.output_jsonl}")
+    print(f"Wrote {count} candidate replies to {args.output_jsonl}")
 
 
 if __name__ == "__main__":

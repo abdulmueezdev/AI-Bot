@@ -398,3 +398,6 @@ Overall, the response quality is exceptionally high. The RAG system effectively 
 - Candidate generation covers 99 locked prompts in the run_suite JSONL schema and can run after SFT without unmounting Colab Drive.
 - Checks: backend 307, ETL 28, eval/training 162 passed; scoped Ruff and strict mypy passed. Graph refreshed to 2,803 nodes and 5,416 edges.
 - Commits: d002d36, 242bb1d.
+
+TASK-56 hardened Colab cleanup, best-checkpoint selection, Gemma 4 inference parity, and incremental candidate JSONL. All 2,400 train rows begin with a system turn.
+Checks: eval/training 169 passed; scoped Ruff passed; strict mypy 0 errors in 3 runtime files.

@@ -46,6 +46,49 @@ def manifest(path: Path) -> dict[str, str]:
     return files
 
 
+def resolve_best_checkpoint(root: Path) -> Path:
+    """Resolve the best adapter in the most recently saved valid SFT run."""
+    valid: dict[Path, tuple[int, dict[str, Any]]] = {}
+    for state_path in root.rglob("checkpoint-*/trainer_state.json"):
+        checkpoint = state_path.parent
+        if not all(
+            (checkpoint / name).is_file()
+            for name in ("adapter_config.json", "adapter_model.safetensors")
+        ):
+            continue
+        try:
+            step = int(checkpoint.name.removeprefix("checkpoint-"))
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        if state.get("global_step") == step:
+            valid[checkpoint.resolve()] = (state_path.stat().st_mtime_ns, state)
+    if not valid:
+        raise ValueError("No valid adapter checkpoints found")
+    runs: dict[Path, list[Path]] = {}
+    for checkpoint in valid:
+        runs.setdefault(checkpoint.parent, []).append(checkpoint)
+    latest_run = max(
+        runs,
+        key=lambda run: (max(valid[path][0] for path in runs[run]), str(run)),
+    )
+    latest = max(runs[latest_run], key=lambda path: valid[path][1]["global_step"])
+    state = valid[latest][1]
+    best = state.get("best_model_checkpoint")
+    if best:
+        target = Path(best)
+        if not target.is_dir():
+            target = latest.parent / target.name
+        target = target.resolve()
+        if target not in valid or target.parent != latest_run:
+            raise ValueError("Best adapter checkpoint is missing or invalid")
+        return target
+    return max(
+        runs[latest_run],
+        key=lambda path: valid[path][1]["global_step"],
+    )
+
+
 def recover(root: Path, remote: Path | None = None) -> Path | None:
     """Merge verified snapshots by numeric step, isolating interrupted writes."""
     valid: dict[int, Path] = {}

@@ -144,6 +144,23 @@ def test_resume_from_hub(session, tmp_path):
     }
 
 
+def test_resolve_best_checkpoint_prefers_best_over_newer_step(tmp_path: Path) -> None:
+    run_root = tmp_path / "sft" / "run-a"
+    best = save(run_root, 10)
+    latest = save(run_root, 11)
+    (latest / "trainer_state.json").write_text(
+        json.dumps({"global_step": 11, "best_model_checkpoint": str(best)})
+    )
+    assert sft.resolve_best_checkpoint(tmp_path / "sft") == best.resolve()
+
+
+def test_resolve_best_checkpoint_falls_back_to_highest_step(tmp_path: Path) -> None:
+    run_root = tmp_path / "sft" / "run-a"
+    save(run_root, 10)
+    latest = save(run_root, 11)
+    assert sft.resolve_best_checkpoint(tmp_path / "sft") == latest.resolve()
+
+
 @pytest.mark.parametrize("flush", [False, True])
 def test_training_failure(session, flush):
     run, args, factory = session
