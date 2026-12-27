@@ -414,3 +414,11 @@ Added opt-in assistant 4-gram and motif caps plus --audit. Verified v2 --base-on
 - [Run 2 guarded baseline](eval/evidence/run2/scorecard.md) predates the stronger cue. TimeChara had 27/50 lexically clean replies, 23 echoed refusals and 22 suspected disguised descriptions. EQBench had 0/4 slop and 0/150 repeated 4-grams. HoneyHive lost 0/32 against base. Live Retrieval v1 scored 1.00 Recall@5 and 0.90 MRR@3 on 10 queries.
 - Repeated 4-grams peaked at 17/91 replies, triggering the overall warning. PersonaGym peaked at one reply per 4-gram and still lacks judge ratings.
 - Production and guarded evaluation now share the stricter pre-June 1924 cue. The two cue-based diagnostics apply only to v2. No new inference or GPU CUs were used.
+
+## TASK-61 · Alucard Kafka SFT v1 (`checkpoint-40`) — APPROVED & FROZEN
+
+- [Final Run 2 evidence](eval/evidence/run2_hardened/README.md) · 2026-12-27 · Kafka v2 at `e4b22a3` · 91 supplied replies · 0 GPU CUs. The freeze covers the SFT artifact. The anonymous Render check does not identify the serving weights.
+- HoneyHive forgetting 0/32 against base. EQBench slop 0/4 and within-response 4-gram repetition 0/150. Live Retrieval v1 scored 1.00 Recall@5 and 0.90 MRR@3 across 10 queries, verified by offline replay.
+- TimeChara scored 42/50 lexically. All eight year matches were refusals. The matcher counted seven and missed `year-1933`. Manual review found 0/25 disguised entity explanations.
+- PersonaGym manual CTO rubric scored 18/25 (3.6/5 mean). Maximum 4-gram frequency was 1/5. The overall 26/91 warning remains because all 25 entity replies and `year-2030` share a refusal phrase.
+- Render Free returned healthy (183 chunks), HTTP 200 and `[DONE]` for the single Bitcoin probe, and HTTP 401 with zero rows for anonymous memories. The reply gave no cryptocurrency explanation but echoed the name in a four-sentence response. Local prompt assembly confirmed the hardened cue. The live backend revision remains unverified.
