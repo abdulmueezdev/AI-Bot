@@ -7,8 +7,9 @@ from typing import Any, Literal
 from uuid import UUID
 
 import structlog
+from postgrest.types import ReturnMethod
 
-from app.auth import AuthenticatedUser, create_user_supabase_client
+from app.auth import AuthenticatedUser, create_snapshot_client, create_user_supabase_client
 from app.memory_manager import get_memory_manager
 from app.safety import sanitize_input
 
@@ -28,7 +29,7 @@ def record_completed_message(
         return
     try:
         canonical_id = str(UUID(message_id))
-        client = create_user_supabase_client(auth)
+        client = create_snapshot_client()
         client.table("chat_messages").insert(
             {
                 "user_id": auth.user_id,
@@ -103,13 +104,14 @@ def submit_message_feedback(
         client.table("chat_messages")
         .select("user_id, message_id, prompt_snapshot, response_snapshot")
         .eq("message_id", canonical_id)
+        .eq("user_id", auth.user_id)
         .execute()
     )
     msg_row: dict[str, Any] | None = None
     for row in msg_resp.data or []:
         if (
             isinstance(row, dict)
-            and row.get("user_id") in (None, auth.user_id)
+            and row.get("user_id") == auth.user_id
             and isinstance(row.get("prompt_snapshot"), str)
             and row["prompt_snapshot"].strip()
             and isinstance(row.get("response_snapshot"), str)
@@ -124,11 +126,12 @@ def submit_message_feedback(
         client.table("message_feedback")
         .select("user_id, message_id, rating, reason, created_at")
         .eq("message_id", canonical_id)
+        .eq("user_id", auth.user_id)
         .execute()
     )
     existing_row: dict[str, Any] | None = None
     for row in existing_resp.data or []:
-        if isinstance(row, dict) and row.get("user_id") in (None, auth.user_id):
+        if isinstance(row, dict) and row.get("user_id") == auth.user_id:
             existing_row = row
             break
 
@@ -136,7 +139,7 @@ def submit_message_feedback(
     if existing_row is not None:
         (
             client.table("message_feedback")
-            .update({"rating": rating, "reason": clean_reason})
+            .update({"rating": rating, "reason": clean_reason}, returning=ReturnMethod.minimal)
             .eq("message_id", canonical_id)
             .eq("user_id", auth.user_id)
             .execute()
@@ -150,7 +153,7 @@ def submit_message_feedback(
         }
 
     insert_resp = (
-        client.table("message_feedback")
+        create_snapshot_client().table("message_feedback")
         .insert(
             {
                 "user_id": auth.user_id,

@@ -1,9 +1,8 @@
-"""Tests for owner memory management, feedback validation and migration 005 RLS."""
+"""Tests for owner memory management and feedback validation."""
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,7 +11,6 @@ from fastapi.testclient import TestClient
 
 from app.auth import AuthenticatedUser
 from app.main import app
-from tests.postgres import run_sql
 
 USER_A = "11111111-1111-1111-1111-111111111111"
 USER_B = "22222222-2222-2222-2222-222222222222"
@@ -33,7 +31,7 @@ class _FakeDB:
         db = self
         client = MagicMock()
 
-        def table(name: str) -> MagicMock:
+        def table(name: str) -> _FakeTable:
             return _FakeTable(db, name, auth.user_id)
 
         client.table.side_effect = table
@@ -51,7 +49,8 @@ class _FakeTable:
         self._payload: dict[str, Any] | None = None
 
     def _rows(self) -> list[dict[str, Any]]:
-        return getattr(self._db, self._name)
+        rows: list[dict[str, Any]] = getattr(self._db, self._name)
+        return rows
 
     def select(self, *args: Any, **kwargs: Any) -> _FakeTable:
         self._op = "select"
@@ -62,7 +61,7 @@ class _FakeTable:
         self._payload = payload
         return self
 
-    def update(self, payload: dict[str, Any]) -> _FakeTable:
+    def update(self, payload: dict[str, Any], **kwargs: Any) -> _FakeTable:
         self._op = "update"
         self._payload = payload
         return self
@@ -196,6 +195,7 @@ def test_feedback_validates_provenance_updates_rating_and_hides_snapshots(
     caplog.set_level(logging.DEBUG)
     with (
         patch("app.auth.verify_bearer_token", new_callable=AsyncMock, side_effect=fake_verify),
+        patch("app.owner_service.create_snapshot_client", return_value=db.client_for(user_a)),
         patch("app.owner_service.create_user_supabase_client", side_effect=db.client_for),
     ):
         client = TestClient(app)
@@ -266,53 +266,3 @@ def test_feedback_validates_provenance_updates_rating_and_hides_snapshots(
 
     assert "SECRET_PROMPT_TEXT" not in caplog.text
     assert "SECRET_RESPONSE_TEXT" not in caplog.text
-
-
-def test_migration_005_chat_messages_rls_and_immutability() -> None:
-    migrations = Path(__file__).parents[1] / "supabase/migrations"
-    sql = "\n".join(
-        (migrations / name).read_text(encoding="utf-8")
-        for name in (
-            "001_hybrid_rag_halfvec.sql",
-            "002_four_tier_rls_memory.sql",
-            "005_chat_message_records.sql",
-        )
-    )
-    mig005 = (migrations / "005_chat_message_records.sql").read_text(encoding="utf-8")
-    output = run_sql(
-        f"""
-        CREATE ROLE anon;
-        CREATE ROLE authenticated;
-        CREATE SCHEMA auth;
-        GRANT USAGE ON SCHEMA auth TO authenticated;
-        CREATE TABLE auth.users (id uuid PRIMARY KEY, is_anonymous boolean);
-        INSERT INTO auth.users VALUES ('{USER_A}', false), ('{USER_B}', true);
-        CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
-            SELECT (current_setting('request.jwt.claims', true)::jsonb ->> 'sub')::uuid
-        $$;
-        {sql}
-        {mig005}
-        SET ROLE authenticated;
-        SET request.jwt.claims = '{{"sub":"{USER_A}","is_anonymous":false}}';
-        INSERT INTO chat_messages (message_id, clone_id, prompt_snapshot, response_snapshot)
-        VALUES ('{MSG_A}', 'alucard', 'hi', 'hello');
-        DO $$
-        BEGIN
-            BEGIN
-                UPDATE chat_messages SET response_snapshot = 'tampered';
-                RAISE EXCEPTION 'update allowed';
-            EXCEPTION WHEN insufficient_privilege THEN NULL;
-            END;
-            BEGIN
-                DELETE FROM chat_messages;
-                RAISE EXCEPTION 'delete allowed';
-            EXCEPTION WHEN insufficient_privilege THEN NULL;
-            END;
-        END $$;
-        SET request.jwt.claims = '{{"sub":"{USER_B}","is_anonymous":true}}';
-        SELECT 'b_count', count(*) FROM chat_messages;
-        SET request.jwt.claims = '{{"sub":"{USER_A}","is_anonymous":false}}';
-        SELECT 'a_count', count(*) FROM chat_messages;
-        """
-    ).splitlines()
-    assert output == ["b_count|0", "a_count|1"]

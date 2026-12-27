@@ -35,7 +35,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Migration 002 creates public.user_memories with UUID id, user_id defaulting to auth.uid(), required content, valid_from (default now), nullable valid_to, confidence (0–1, default 1) and optional extensions.halfvec(512) embedding. Authenticated owners alone have client CRUD access. Anonymous accounts may hold 200 active rows (valid_to IS NULL). Inserts, transfers and reactivations targeting active anonymous rows require PostgreSQL read committed semantics.
 
 - Migration 002 also scopes four tables to auth.uid() for authenticated users including anonymous JWTs. user_episodes supports owner CRUD with content, importance 1–10, optional halfvec(512) embedding and created_at. The TTL index supports last_accessed_at < now() - interval '90 days'. Expiry requires a cleanup operation. user_relationship_state stores one JSONB state object per owner with owner CRUD.
-- message_feedback accepts one row per (user_id, message_id UUID from SSE), rating up/down, optional reason and required text prompt_snapshot and response_snapshot. Clients can read own metadata and edit only rating and reason. Snapshots are insert-only for clients. Message provenance requires application validation.
+- message_feedback accepts one row per (user_id, message_id UUID from SSE), rating up/down, optional reason and required text prompt_snapshot and response_snapshot. Clients can read own metadata and edit only rating and reason. Migration 006 supersedes the insert grants in 002 and 005. Only the server inserts feedback and chat snapshots using SUPABASE_SERVICE_ROLE_KEY after Supabase Auth verification. Owner reads and vote edits remain under RLS.
 - memory_extraction_dlq accepts owner inserts with message_id UUID, JSONB payload, last_error, positive attempts and nullable next_retry_at (NULL stops scheduling). Owners can read retry metadata only. Processing and audit updates require privileged access.
 
 - GitHub Actions uses SUPABASE_URL and SUPABASE_ANON_KEY secrets at `0 12 */4 * *` UTC for HEAD /rest/v1/knowledge_chunks?select=chunk_key&limit=1 with Prefer count=exact. Only 2xx succeeds.
@@ -144,6 +144,9 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
   - [x] TASK-45 Schedule the weekly pipeline with minimal permissions
   - [x] TASK-46 Verify the weekly privacy gate and full two-loop walkthrough
 
+- [ ] GSD-09
+  - [x] TASK-47 Lock owner message and feedback snapshot provenance
+
 ## 6. Append-Only Execution Log
 
 - 2026-12-26 TASK-1 verified sandbox access and prerequisite mappings, initialized ledger. Config pytest 4 passed. Isolated GET /health returned HTTP 200 with valid JSON.
@@ -231,6 +234,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 GSD-05 complete. Upgraded frontend/ with Supabase anonymous auth (stateless fallback, Bearer only, zero X-User-Id/user_id), live SSE streaming from POST /api/chat/stream/alucard with Prague-1924 retryable error states, accessible thumbs-up/down KTO feedback (POST /api/feedback with optimistic rollback), Radix Archive & Memory drawer (citations, GET /api/memories, Forget AlertDialog + DELETE /api/memories/{id}), archival paper/ink styling (h-dvh, safe-area-inset, tabular-nums, reduced-motion), and GET /api/keepalive calling backend GET /health (0 /chat/alucard hits in uvicorn.log). npm run lint and npm run build passed (0 errors). Reticle verified "yes" on all 6 live assertions (Journeys A, B, C1, C2, C3, D), desktop 1280px & mobile 375px overflow 0px, console errors 0. Saved flow replay passed (1/1, 100%); reticle gate --since HEAD~1 reported uncovered: [] and coverage 100% (1/1) with exit 1 due to unflowed [frontend/app/page.tsx, frontend/components/ChatMessage.tsx, frontend/components/EmptyState.tsx]. Local Supabase shim used for E2E because remote Supabase has anonymous_users=false and migrations 001-005 unapplied.
 
 - 2026-12-27 Restored exact 2732bbc brutalist burgundy/ivory/obsidian UI around GSD-05 features (WCAG AA, 44x44px targets, h-dvh, safe-area-inset, reduced-motion, 0px overflow at 1280/375px), calibrated Kafka replies to 2-4 concise sentences (config.yaml v3.1, prompt_builder.py, max_output_tokens=320, Railway $PORT Dockerfile), relocated remote Supabase vector 0.8.0 to extensions and applied migrations 000-005. Backend pytest 261 passed, ruff/mypy clean, frontend lint/build clean, Reticle verified "yes" on Journeys A-D (streamed reply 62 words / 373 chars, 0 /chat/alucard hits).
+
+- 2026-12-27 TASK-47 complete. Service-only snapshot inserts verified. Pytest 262 backend passed (32 focused). HTTP chat and feedback smoke, disposable 001–006 replay twice, Ruff and strict mypy passed.
 
 # Archive
 

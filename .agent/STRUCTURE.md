@@ -7,7 +7,7 @@ backend/              FastAPI service
     routers/          Calendar, session and owner memory/feedback endpoints
   clones/             Tracked personas and corpus data
   scripts/            Backend operations
-  supabase/migrations/ PostgreSQL corpus and tenant memory schemas, indexes and RLS
+  supabase/migrations/ PostgreSQL corpus and tenant memory schemas, indexes, RLS and snapshot grants
 clones/               Legacy root clone assets
 eval/                 Offline evaluation CLI, locked fixtures and regression tests
 frontend/             Next.js client

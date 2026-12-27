@@ -33,3 +33,4 @@ Format: `- [ ] high|low | TASK-ID | decision — why (alternative: …)`
 - [x] low | TASK-42 | Exclude contradictory labels on identical scrubbed pairs and count each replay completion once to prevent inflated thresholds (alternative: count each distinct rating and source).
 - [x] low | TASK-43 | Freeze the first private upload per UTC ISO week and require identical bytes on replay to avoid changing an existing review batch (alternative: overwrite on retry).
 - [x] low | TASK-44 | Rebuild the canonical weekly replay suffix from the pinned manifest to verify anchors without changing the published schema (alternative: add row provenance fields).
+- [ ] low | TASK-47 | Replay all supplied migrations (001–006) twice after the disposable Supabase Auth bootstrap — no 000 SQL exists in this checkout or Git history (alternative: invent a baseline).

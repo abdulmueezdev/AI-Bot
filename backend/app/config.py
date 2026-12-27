@@ -108,6 +108,7 @@ class Settings(BaseSettings):
     )
 
     # ── Supabase ───────────────────────────────────────────────────────
+    supabase_service_role_key: str = Field(default="", repr=False, exclude=True)
     supabase_url: str = Field(
         default="",
         description="Supabase project URL",

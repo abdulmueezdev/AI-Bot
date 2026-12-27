@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 46
-**Current Task:** TASK-46 Complete (GSD-08 complete)
+**Tasks Completed:** 47
+**Current Task:** TASK-47 Complete (GSD-09 in progress)
 
 ----------------------------------------------
 
 ## Session Log
+
+- 2026-12-27 TASK-47 complete. Service-only snapshot inserts verified. Pytest 262 backend passed (32 focused). HTTP chat and feedback smoke, disposable 001–006 replay twice, Ruff and strict mypy passed.
 
 - 2026-12-27 TASK-46 complete. All seven offline gates passed. Pytest 261 backend, 155 training/eval/ETL and 1 walkthrough passed. Uvicorn JSON/SSE and CLI smoke passed. 50/29 skipped without publication. Revised owner vote reached 50/30 with 35 anchors. No serving model change. Ruff, mypy, compilation, workflow YAML and disposable PostgreSQL checks passed. Frontend unchanged.
 

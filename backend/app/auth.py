@@ -185,6 +185,16 @@ def create_user_supabase_client(auth: AuthenticatedUser) -> Client:
     return create_client(settings.supabase_url, settings.supabase_key, options=options)
 
 
+def create_snapshot_client() -> Client:
+    """Create an isolated service client for server-authored snapshot inserts."""
+    settings = get_settings()
+    key = settings.supabase_service_role_key.strip()
+    if not settings.supabase_url.strip() or not key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.")
+    options = ClientOptions(auto_refresh_token=False, persist_session=False)
+    return create_client(settings.supabase_url, key, options=options)
+
+
 def assert_subject_match(
     auth: AuthenticatedUser | None,
     expected_user_id: str | None = None,

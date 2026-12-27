@@ -39,19 +39,19 @@ class _IsolatedSupabase:
         self.message_feedback: list[dict[str, Any]] = []
         self.memory_extraction_dlq: list[dict[str, Any]] = []
 
-    def client_for(self, auth: AuthenticatedUser) -> MagicMock:
+    def client_for(self, auth: AuthenticatedUser | None) -> MagicMock:
         db = self
         client = MagicMock()
 
         def table(name: str) -> _IsolatedTable:
-            return _IsolatedTable(db, name, auth.user_id)
+            return _IsolatedTable(db, name, auth.user_id if auth else None)
 
         client.table.side_effect = table
         return client
 
 
 class _IsolatedTable:
-    def __init__(self, db: _IsolatedSupabase, name: str, uid: str) -> None:
+    def __init__(self, db: _IsolatedSupabase, name: str, uid: str | None) -> None:
         self._db = db
         self._name = name
         self._uid = uid
@@ -70,7 +70,7 @@ class _IsolatedTable:
         self._payload = payload
         return self
 
-    def update(self, payload: dict[str, Any]) -> _IsolatedTable:
+    def update(self, payload: dict[str, Any], **kwargs: Any) -> _IsolatedTable:
         self._op = "update"
         self._payload = payload
         return self
@@ -118,6 +118,10 @@ class _IsolatedTable:
             return MagicMock(data=[dict(r) for r in rows if self._matches(r)])
         if self._op == "insert":
             assert self._payload is not None
+            if self._name in {"chat_messages", "message_feedback"}:
+                assert self._uid is None
+                rows.append(dict(self._payload))
+                return MagicMock(data=[dict(self._payload)])
             row = {
                 "id": str(uuid.uuid4()),
                 "created_at": NOW.isoformat(),
@@ -282,6 +286,7 @@ async def exercise_chat(
             patch("app.embedder._get_client", return_value=_mock_embed_sdk()),
             patch("app.memory_manager.create_user_supabase_client", side_effect=db.client_for),
             patch("app.memory_extractor.create_user_supabase_client", side_effect=db.client_for),
+            patch("app.owner_service.create_snapshot_client", return_value=db.client_for(None)),
             patch("app.owner_service.create_user_supabase_client", side_effect=db.client_for),
             patch("app.orchestrator.get_memory_manager", return_value=mm),
             patch("app.owner_service.get_memory_manager", return_value=mm),
@@ -360,6 +365,11 @@ async def exercise_chat(
                 json={"message_id": msg_a, "rating": "up"},
             )
             assert fb1.status_code == 200 and fb1.json()["updated"] is False
+            vote = db.message_feedback[0]
+            message = next(row for row in db.chat_messages if row["message_id"] == vote["message_id"])
+            assert vote["user_id"] == message["user_id"] == USER_A
+            for field in ("prompt_snapshot", "response_snapshot"):
+                assert vote[field] == message[field]
             fb2 = await client.post(
                 "/api/feedback",
                 headers={"Authorization": "Bearer tok-a"},

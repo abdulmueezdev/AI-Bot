@@ -1,0 +1,62 @@
+{
+  "id": "TASK-47",
+  "title": "Lock owner message and feedback snapshot provenance",
+  "category": "feature",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-46"
+  ],
+  "description": "Revoke browser-role snapshot inserts and write immutable chat provenance and feedback only through a server service-role client after verified request authentication.",
+  "acceptanceCriteria": [
+    "Migration 006 replays twice after 000–005 and denies authenticated and anonymous-authenticated direct INSERT to chat_messages and message_feedback while preserving owner read and vote updates.",
+    "Server writes derive user_id only from a JWT verified by Supabase Auth and reject missing, invalid or subject-mismatched authentication.",
+    "POST /api/feedback succeeds for server-persisted owner messages and returns 404 for unknown or foreign IDs.",
+    "Disposable PostgreSQL and HTTP tests prove forged inserts fail and service-authored snapshots persist.",
+    "Focused backend tests, migration replay, Ruff and configured strict backend mypy pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Add idempotent migration 006 with direct INSERT revokes and preserved owner policy grants.",
+      "details": "Add idempotent migration 006 with direct INSERT revokes and preserved owner policy grants.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Add a server-only service-role Supabase client requiring SUPABASE_SERVICE_ROLE_KEY without logging it.",
+      "details": "Add a server-only service-role Supabase client requiring SUPABASE_SERVICE_ROLE_KEY without logging it.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Route completed message and feedback snapshot writes through service role using verified request ownership.",
+      "details": "Route completed message and feedback snapshot writes through service role using verified request ownership.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Test authenticated and anonymous direct insert denial, server write success, and unknown or foreign feedback IDs.",
+      "details": "Test authenticated and anonymous direct insert denial, server write success, and unknown or foreign feedback IDs.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Replay migrations twice and run focused backend tests, Ruff and backend mypy.",
+      "details": "Replay migrations twice and run focused backend tests, Ruff and backend mypy.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}
