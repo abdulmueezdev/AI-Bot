@@ -392,3 +392,9 @@ Overall, the response quality is exceptionally high. The RAG system effectively 
 - QA Status: 100% green (XSS safe, overflow safe, persona stable).
 - Persona fixed: Strict prompt rules added to prevent name-dropping and self-introduction.
 - Memory fixed: 1-hour TTL added to memory_manager.py to prevent infinite session memory.
+
+## Pre-L4 Tasks 54–55 (2026-12-27)
+- Migration 007 locks legacy memory tables; replay checks cover the checked-in 001–007 chain twice. No 000 migration exists.
+- Candidate generation covers 99 locked prompts in the run_suite JSONL schema and can run after SFT without unmounting Colab Drive.
+- Checks: backend 307, ETL 28, eval/training 162 passed; scoped Ruff and strict mypy passed. Graph refreshed to 2,803 nodes and 5,416 edges.
+- Commits: d002d36, 242bb1d.
