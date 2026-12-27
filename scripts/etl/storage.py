@@ -10,10 +10,12 @@ from google import genai
 from supabase import create_client
 
 from chunks import Chunk
-from embedding import Checkpoint, embed_documents
+from embedding import DEFAULT_DAILY_CHUNKS, Checkpoint, embed_documents
 
 
-def ingest(rows: Sequence[Chunk], growth: int) -> int:
+def ingest(
+    rows: Sequence[Chunk], growth: int, max_chunks_per_day: int = DEFAULT_DAILY_CHUNKS
+) -> int:
     """Resume the reviewed sequence and return its durable prefix length."""
     client = create_client(
         os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -31,7 +33,9 @@ def ingest(rows: Sequence[Chunk], growth: int) -> int:
         return result.data == len(batch)
 
     with genai.Client(api_key=os.environ["GEMINI_API_KEY"]) as sdk:
-        return embed_documents(rows, sdk, Checkpoint(client), commit)
+        return embed_documents(
+            rows, sdk, Checkpoint(client), commit, max_chunks_per_day=max_chunks_per_day
+        )
 
 
 def arguments(argv: list[str] | None, description: str | None) -> argparse.Namespace:
@@ -45,7 +49,11 @@ def arguments(argv: list[str] | None, description: str | None) -> argparse.Names
     inputs.add_argument("--manifest", type=Path)
     parser.add_argument("--row-bytes", type=int, default=0)
     parser.add_argument("--index-bytes", type=int, default=0)
+    parser.add_argument("--max-chunks-per-day", type=int, default=DEFAULT_DAILY_CHUNKS)
+    parser.add_argument("--allow-skipped", action="store_true")
     args = parser.parse_args(argv)
+    if args.max_chunks_per_day <= 0:
+        parser.error("--max-chunks-per-day must be positive")
     if args.resume and (
         not args.manifest or min(args.row_bytes, args.index_bytes) <= 0
     ):

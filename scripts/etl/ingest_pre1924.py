@@ -283,8 +283,11 @@ def main(argv: list[str] | None = None) -> int:
     rows = [row for source, text in reviewed for row in chunks(source, text)]
     counts["skipped"] = len(candidates) - len(reviewed)
     counts["chunks"] = len(rows)
+    if args.resume and counts["skipped"] and not args.allow_skipped:
+        print(json.dumps(counts, sort_keys=True))
+        return 2
     if args.resume and rows:
-        counts["confirmed"] = ingest(rows, storage_bytes(args.row_bytes, args.index_bytes))
+        counts["confirmed"] = ingest(rows, storage_bytes(args.row_bytes, args.index_bytes), args.max_chunks_per_day)
         counts["pending"] = len(rows) - counts["confirmed"]
     print(json.dumps(counts, sort_keys=True))
     return 2 if counts["pending"] else 0

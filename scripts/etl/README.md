@@ -7,12 +7,14 @@ with Python and these commands in a shell step.
 ```sh
 python -m pip install -r backend/requirements.txt
 python scripts/etl/ingest_pre1924.py --dry-run --fixtures
+python scripts/etl/build_manifest.py metadata.json --output reviewed.json
 python scripts/etl/ingest_pre1924.py --dry-run --manifest reviewed.json
 ```
 
-Supply a JSON array matching the Source fields in ingest_pre1924.py.
+After human review, supply metadata.json as a JSON array matching the Source fields in ingest_pre1924.py.
 Use local UTF-8 paths relative to the working directory, unique source IDs
-and SHA-256 of the reviewed bytes. Keep the order and files fixed across
+and content dated through 1924. The builder computes reviewed_sha256 from exact
+bytes, checks any supplied digest and sorts by source_id. Keep the order and files fixed across
 restarts. Dry runs report acceptance, rejection reasons and chunk counts
 without connecting to Gemini or Supabase. Fixtures are dry-run only.
 
@@ -28,7 +30,10 @@ python scripts/etl/ingest_pre1924.py --resume --manifest reviewed.json \
   --row-bytes "$ROW_BYTES" --index-bytes "$INDEX_BYTES"
 ```
 
-Check skipped sources even on success. Pending rows give exit code 2.
+Skipped sources stop writes with exit 2 unless --allow-skipped is explicit.
+Pending rows also give exit 2. The shared rolling 24-hour limit defaults to
+--max-chunks-per-day 930 and charges attempts, including failed calls.
+Legacy requests count as 25 chunks until expiry.
 Retry after quota recovery or capacity review. A lost acknowledgment can
 consume another embedding request on replay. The database merges matching
 keys and the checkpoint advances only after a confirmed batch.

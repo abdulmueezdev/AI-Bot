@@ -41,7 +41,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 
 - GitHub Actions uses SUPABASE_URL and SUPABASE_ANON_KEY secrets at `0 12 */4 * *` UTC for HEAD /rest/v1/knowledge_chunks?select=chunk_key&limit=1 with Prefer count=exact. Only 2xx succeeds.
 
-- Migration 003 creates the RLS etl_checkpoint singleton. Only service_role receives read and column update grants. Revision checks protect shared request reservations and confirmed offsets keyed by ordered chunk digest. Migration 004 provides service_role RPC public.commit_knowledge(batch jsonb, growth bigint) for 1–25 stable-key upserts. Returns written count or zero on projected capacity pause. Growth covers batch row, checkpoint and index bytes.
+- Migration 003 creates the RLS etl_checkpoint singleton. Only service_role receives read and column update grants. ETL requests store [timestamp, token cost, chunk count] with a rolling 930-chunk default. Legacy pairs count as 25 chunks each. Revision checks protect shared request reservations and confirmed offsets keyed by ordered chunk digest. Migration 004 provides service_role RPC public.commit_knowledge(batch jsonb, growth bigint) for 1–25 stable-key upserts. Returns written count or zero on projected capacity pause. Growth covers batch row, checkpoint and index bytes.
 
 - Offline weekly export uses SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to page message_feedback. Only sanitized prompt, answer, optional reason and rating leave the scrubber. Invalid votes are dropped and export errors abort the batch.
 
@@ -62,7 +62,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - Settings defaults are Groq `qwen/qwen3.8-27b`, Google AI Studio `gemma-4-31b-it` (alternative `gemini-3.8-flash`), Workers AI `@cf/qwen/qwen3.8-27b` (alternative `@cf/openai/gpt-oss-120b`), OpenRouter `google/gemma-4-26b-a4b-it:free`, optional custom LoRA `kafka` and embedding `gemini-embedding-001` (512 dimensions). Provider availability unverified.
 - Kafka persona in `backend/clones/alucard/`. The archived v3.0 report recorded 4,348 chunks. Preserve the original corpus quarantine and ingestion filter.
 
-- Layer A/B candidates in scripts/etl/ingest_pre1924.py require edition rights, attribution, content era and reviewed byte digest. No production bytes approved. Synthetic fixture only.
+- Layer A/B candidates in scripts/etl/ingest_pre1924.py require edition rights, attribution, content era and reviewed byte digest. build_manifest.py pins reviewed local files by source ID. Live skips block writes unless --allow-skipped is explicit. No production bytes approved. Synthetic fixture only.
 
 - Layer C uses one reviewed section per Source with exact topics from scripts/etl/topics.json. britannica11/eb1911 and Britannica 12th supplement require publication years 1911 and 1922 respectively. Only synthetic sections verified.
 
@@ -148,6 +148,7 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - [ ] GSD-09
   - [x] TASK-47 Lock owner message and feedback snapshot provenance
   - [x] TASK-48 Reject truncated replies and restrict production CORS
+  - [x] TASK-49 Enforce daily ETL chunk budget and add manifest builder
 
 ## 6. Append-Only Execution Log
 
@@ -240,6 +241,8 @@ Checkout baseline at 2732bbc. Deployment remains unverified.
 - 2026-12-27 TASK-47 complete. Service-only snapshot inserts verified. Pytest 262 backend passed (32 focused). HTTP chat and feedback smoke, disposable 001–006 replay twice, Ruff and strict mypy passed.
 
 - 2026-12-27 TASK-48 complete. Rejected truncated replies before persistence and restricted CORS. Pytest 269 backend passed (27 focused). JSON/SSE and preflight smoke, Render YAML, Ruff and mypy passed.
+
+- 2026-12-27 TASK-49 complete. Rolling 930-chunk reservations, skipped-source guard and reviewed manifest builder verified. Pytest 28 ETL, 1 backend checkpoint and 11 SFT checkpoint passed. Disposable PostgreSQL, CLI dry runs, Ruff and strict mypy passed.
 
 # Archive
 

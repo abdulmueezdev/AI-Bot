@@ -1,0 +1,68 @@
+{
+  "id": "TASK-49",
+  "title": "Enforce daily ETL chunk budget and add manifest builder",
+  "category": "feature",
+  "milestone": "GSD-09",
+  "flows": [
+    "FLOW-9"
+  ],
+  "dependencies": [
+    "TASK-48"
+  ],
+  "description": "Add a persistent default 930-chunk daily cap, fail closed on skipped live sources, build deterministic reviewed source manifests, and fix strict mypy imports.",
+  "acceptanceCriteria": [
+    "Resume-safe state enforces configurable --max-chunks-per-day default 930 alongside request and token limits.",
+    "Live writes exit nonzero when sources are skipped unless --allow-skipped is explicit.",
+    "build_manifest.py validates required metadata and local source paths, computes exact byte SHA-256 and emits deterministic reviewed.json.",
+    "Extended strict mypy across backend, training, eval, ETL and scripts/test_two_loop.py passes without suppressions.",
+    "ETL tests, relevant backend tests and Ruff pass."
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "description": "Track and enforce daily chunk consumption across checkpoint reloads with a 930 default.",
+      "details": "Track and enforce daily chunk consumption across checkpoint reloads with a 930 default.",
+      "pass": true
+    },
+    {
+      "step": 2,
+      "description": "Test cap edges, restarts and backward-compatible state rows.",
+      "details": "Test cap edges, restarts and backward-compatible state rows.",
+      "pass": true
+    },
+    {
+      "step": 3,
+      "description": "Add fail-closed live skipped-source behavior with an explicit override.",
+      "details": "Add fail-closed live skipped-source behavior with an explicit override.",
+      "pass": true
+    },
+    {
+      "step": 4,
+      "description": "Build deterministic reviewed manifest CLI with pre-1924 metadata and digest checks.",
+      "details": "Build deterministic reviewed manifest CLI with pre-1924 metadata and digest checks.",
+      "pass": true
+    },
+    {
+      "step": 5,
+      "description": "Import Row from training.build_sft_dataset and resolve strict mypy errors.",
+      "details": "Import Row from training.build_sft_dataset and resolve strict mypy errors.",
+      "pass": true
+    },
+    {
+      "step": 6,
+      "description": "Run affected tests, Ruff and extended mypy.",
+      "details": "Run affected tests, Ruff and extended mypy.",
+      "pass": true
+    }
+  ],
+  "prerequisites": [
+    "P-4"
+  ],
+  "estimatedComplexity": "high",
+  "technicalNotes": [
+    "Never edit frontend/.",
+    "Preserve existing JSON/SSE contracts, environment names, CLONE_DATA_DIR and Render Free.",
+    "Never include credentials, unreviewed source data or invented human-authored anchors in files or logs.",
+    "No live migration, ingestion, publication, deployment or GPU run during verification."
+  ]
+}

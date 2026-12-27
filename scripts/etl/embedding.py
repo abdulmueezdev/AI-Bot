@@ -13,6 +13,8 @@ from google.genai import errors, types
 
 from chunks import Chunk
 
+DEFAULT_DAILY_CHUNKS = 930
+
 
 @dataclass
 class State:
@@ -42,11 +44,11 @@ class Checkpoint:
         state.revision += 1
 
 
-def batch_text(rows: Sequence[Chunk], start: int) -> tuple[list[str], int]:
+def batch_text(rows: Sequence[Chunk], start: int, limit: int) -> tuple[list[str], int]:
     """Bound each request by UTF-8 bytes, conservatively allowing byte tokens."""
     texts: list[str] = []
     total = 0
-    for row in rows[start : start + 25]:
+    for row in rows[start : start + min(25, limit)]:
         text = f"{row.context_header}\n{row.content}"
         cost = len(text.encode()) + 8
         if total + cost > 30_000:
@@ -59,7 +61,11 @@ def batch_text(rows: Sequence[Chunk], start: int) -> tuple[list[str], int]:
 
 
 def reserve(
-    state: State, cost: int, clock: Callable[[], float], sleep: Callable[[float], None]
+    state: State,
+    cost: int,
+    chunks: int,
+    clock: Callable[[], float],
+    sleep: Callable[[float], None],
 ) -> bool:
     """Charge attempts for a rolling day, waiting only for short limits."""
     while True:
@@ -72,7 +78,7 @@ def reserve(
         if sum(r[1] for r in recent) + cost > 30_000:
             ready = max(ready, recent[0][0] + 60)
         if ready <= now:
-            state.requests.append([now, cost])
+            state.requests.append([now, cost, chunks])
             return True
         sleep(ready - now)
 
@@ -84,6 +90,7 @@ def embed_documents(
     commit: Callable[[Sequence[Chunk], list[list[float]]], bool],
     clock: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
+    max_chunks_per_day: int = DEFAULT_DAILY_CHUNKS,
 ) -> int:
     """Return confirmed count. Resume with identical rows and an idempotent sink."""
     digest = sha256()
@@ -95,8 +102,16 @@ def embed_documents(
     if not 0 <= start <= len(rows):
         raise ValueError("Invalid checkpoint")
     while start < len(rows):
-        texts, cost = batch_text(rows, start)
-        if not reserve(state, cost, clock, sleep):
+        cutoff = clock() - 86400
+        # Legacy reservations did not record batch size.
+        used = sum(
+            int(r[2]) if len(r) > 2 else 25 for r in state.requests if r[0] > cutoff
+        )
+        remaining = max_chunks_per_day - used
+        if remaining <= 0:
+            break
+        texts, cost = batch_text(rows, start, remaining)
+        if not reserve(state, cost, len(texts), clock, sleep):
             break
         checkpoint.save(state)
         try:

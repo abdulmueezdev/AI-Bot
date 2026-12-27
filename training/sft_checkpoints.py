@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from training.colab_sft_gemma4_12b import MODEL, OPTIONS, Row, build_trainer
+from training.build_sft_dataset import Row
+from training.colab_sft_gemma4_12b import MODEL, OPTIONS, build_trainer
 
 REQUIRED = {
     "adapter_model.safetensors",

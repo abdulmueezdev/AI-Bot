@@ -3,12 +3,14 @@
 `Current Status`
 =================
 **Last Updated:** 2026-12-27
-**Tasks Completed:** 48
-**Current Task:** TASK-48 Complete (GSD-09 in progress)
+**Tasks Completed:** 49
+**Current Task:** TASK-49 Complete (GSD-09 in progress)
 
 ----------------------------------------------
 
 ## Session Log
+- 2026-12-27 TASK-49 complete. Rolling 930-chunk reservations, skipped-source guard and reviewed manifest builder verified. Pytest 28 ETL, 1 backend checkpoint and 11 SFT checkpoint passed. Disposable PostgreSQL, CLI dry runs, Ruff and strict mypy passed.
+
 - 2026-12-27 TASK-48 complete. Rejected truncated replies before persistence and restricted CORS. Pytest 269 backend passed (27 focused). JSON/SSE and preflight smoke, Render YAML, Ruff and mypy passed.
 
 

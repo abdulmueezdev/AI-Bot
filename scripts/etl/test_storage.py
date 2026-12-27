@@ -79,8 +79,8 @@ def offline(database, monkeypatch: pytest.MonkeyPatch):
     """Route CLI writes to disposable SQL and advance a virtual quota clock."""
     ticks = count(100000, 60)
 
-    def embed(*args):
-        return embed_documents(*args, clock=lambda: float(next(ticks)))
+    def embed(*args, **kwargs):
+        return embed_documents(*args, clock=lambda: float(next(ticks)), **kwargs)
 
     monkeypatch.setattr(storage, "embed_documents", embed)
     client = MagicMock()
@@ -204,6 +204,10 @@ def test_fifty_documents(
         )
 
     write = ["--resume", *args, "--row-bytes", "50000", "--index-bytes", "50000"]
+    assert main(write) == 2
+    assert json.loads(capsys.readouterr().out) == totals
+    connect.assert_not_called()
+    write.append("--allow-skipped")
     snapshot = "SELECT to_json(k) FROM knowledge_chunks k ORDER BY chunk_key"
     with pytest.raises(ConnectionError):
         main(write)

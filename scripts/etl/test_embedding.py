@@ -51,13 +51,19 @@ class Run:
     def sleep(self, seconds: float) -> None:
         self.now += seconds
 
-    def run(self) -> int:
+    def run(self, **limits: int) -> int:
         options: types.HttpOptionsDict = {
             "client_args": {"transport": httpx.MockTransport(self.respond)}
         }
         with genai.Client(api_key="dummy", http_options=options) as sdk:
             return embed_documents(
-                self.rows, sdk, self.store, self.commit, lambda: self.now, self.sleep
+                self.rows,
+                sdk,
+                self.store,
+                self.commit,
+                lambda: self.now,
+                self.sleep,
+                **limits,
             )
 
 
@@ -70,8 +76,8 @@ def test_limits_tail_and_restart() -> None:
 
 def test_daily_limit() -> None:
     run = Run()
-    run.store.state.requests = [[run.now - 100, 1]] * 999
-    assert run.run() == run.run() == 25
+    run.store.state.requests = [[run.now - 100, 1, 1]] * 999
+    assert run.run(max_chunks_per_day=1100) == run.run(max_chunks_per_day=1100) == 25
     assert len(run.calls) == 1
     run.now += 86400
     assert run.run() == 51
@@ -110,3 +116,22 @@ def test_stale_reservation() -> None:
     with pytest.raises(RuntimeError, match="Checkpoint changed"):
         store.save(store.load())
     update.eq.assert_called_once_with("revision", 7)
+
+
+def test_rolling_chunks_and_legacy_restart() -> None:
+    run = Run()
+    run.store.state.requests = [[run.now - 100, 1]] * 37
+    assert run.run() == run.run() == 5
+    assert run.calls == [(100000, 5)]
+    run.now += 86300
+    assert run.run() == 51
+    assert run.calls[1][1] == 25
+
+
+def test_failed_attempt_consumes_custom_budget() -> None:
+    run = Run()
+    run.status = 429
+    assert run.run(max_chunks_per_day=3) == 0
+    run.status = 200
+    assert run.run(max_chunks_per_day=3) == 0
+    assert run.calls == [(100000, 3)]
