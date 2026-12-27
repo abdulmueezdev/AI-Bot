@@ -8,16 +8,15 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta, timezone
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import AuthenticatedUser, assert_subject_match, create_user_supabase_client
 from app.embedder import embed_texts
 from app.llm_client import generate
-from app.prompt_builder import PromptResult
+from app.memory_plan import build_extraction_prompt, parse_extraction_plan
 
 logger = structlog.get_logger(__name__)
 
@@ -25,38 +24,6 @@ EXTRACTION_BACKOFF_DELAYS: tuple[float, ...] = (1.0, 2.0, 4.0)
 REFLECTION_IMPORTANCE_THRESHOLD = 7
 REFLECTION_SUM_THRESHOLD = 15
 MAX_DEDUP_KEYS = 2048
-
-EXTRACTION_SYSTEM_PROMPT = (
-    "Extract durable user memory updates from one completed conversation turn. "
-    "Return ONLY valid JSON matching: "
-    '{"operations":[{"op":"ADD|UPDATE|INVALIDATE|NOOP","content":null,"target_id":null,"confidence":1.0}],'
-    '"episode":{"content":"...","importance":5},"relationship_updates":{}}. '
-    "Only reference target_id values present in the supplied active facts."
-)
-
-
-class MemoryOperation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    op: Literal["ADD", "UPDATE", "INVALIDATE", "NOOP"]
-    content: str | None = Field(default=None, max_length=1000)
-    target_id: str | None = None
-    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
-
-
-class EpisodeExtraction(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    content: str = Field(min_length=1, max_length=1000)
-    importance: int = Field(ge=1, le=10)
-
-
-class ExtractionPlan(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    operations: list[MemoryOperation] = Field(default_factory=list)
-    episode: EpisodeExtraction | None = None
-    relationship_updates: dict[str, Any] | None = None
 
 
 def _canonical_uuid(value: str | None) -> str | None:
@@ -68,15 +35,6 @@ def _canonical_uuid(value: str | None) -> str | None:
         return None
 
 
-def parse_extraction_plan(raw_text: str) -> ExtractionPlan:
-    """Strip optional markdown code fences and strictly validate extraction JSON."""
-    text = raw_text.strip()
-    if text.startswith("```"):
-        lines = [line for line in text.splitlines() if not line.strip().startswith("```")]
-        text = "\n".join(lines).strip()
-    return ExtractionPlan.model_validate_json(text)
-
-
 async def _embed_document_text(text: str, clone_id: str) -> str:
     embeddings: list[list[float]] = []
     async for batch, _ in embed_texts(
@@ -86,32 +44,6 @@ async def _embed_document_text(text: str, clone_id: str) -> str:
     if not embeddings:
         raise RuntimeError("No embeddings returned for extracted memory.")
     return json.dumps(embeddings[0], separators=(",", ":"))
-
-
-def _build_extraction_prompt(
-    active_facts: Sequence[dict[str, Any]],
-    user_message: str,
-    assistant_response: str,
-) -> PromptResult:
-    facts_payload = [
-        {"id": str(row.get("id")), "content": str(row.get("content", ""))}
-        for row in active_facts
-        if row.get("id") and row.get("content")
-    ]
-    user_prompt = json.dumps(
-        {
-            "active_facts": facts_payload,
-            "user_message": user_message,
-            "assistant_response": assistant_response,
-        },
-        ensure_ascii=False,
-    )
-    return PromptResult(
-        system_prompt=EXTRACTION_SYSTEM_PROMPT,
-        user_prompt=user_prompt,
-        total_tokens=0,
-        context_chunks_used=0,
-    )
 
 
 class MemoryExtractor:
@@ -157,7 +89,6 @@ class MemoryExtractor:
                 session_id=session_id,
                 message_id=msg_uuid,
                 user_message=user_message,
-                assistant_response=assistant_response,
                 backoff_delays=tuple(backoff_delays),
                 sleep_fn=sleep_fn,
                 clock=now_fn,
@@ -175,7 +106,6 @@ class MemoryExtractor:
         session_id: str,
         message_id: str,
         user_message: str,
-        assistant_response: str,
         backoff_delays: tuple[float, ...],
         sleep_fn: Callable[[float], Awaitable[Any]],
         clock: Callable[[], datetime],
@@ -192,7 +122,6 @@ class MemoryExtractor:
                     session_id=session_id,
                     message_id=message_id,
                     user_message=user_message,
-                    assistant_response=assistant_response,
                     clock=clock,
                 )
                 self._dedup[key] = "done"
@@ -229,7 +158,6 @@ class MemoryExtractor:
         session_id: str,
         message_id: str,
         user_message: str,
-        assistant_response: str,
         clock: Callable[[], datetime],
     ) -> None:
         client = create_user_supabase_client(subject)
@@ -253,16 +181,12 @@ class MemoryExtractor:
             cid for row in active_rows if (cid := _canonical_uuid(row.get("id"))) is not None
         }
 
-        prompt = _build_extraction_prompt(active_rows, user_message, assistant_response)
-        llm_resp = await generate(
-            prompt, clone_id=clone_id, session_id=session_id
-        )
-        plan = parse_extraction_plan(llm_resp.text)
+        prompt = build_extraction_prompt(active_rows, user_message)
+        llm_resp = await generate(prompt, clone_id=clone_id, session_id=session_id)
+        plan = parse_extraction_plan(llm_resp.text, user_message=user_message)
 
         for op in plan.operations:
-            if op.op == "NOOP":
-                continue
-            if op.op == "INVALIDATE":
+            if op.op in {"INVALIDATE", "UPDATE"}:
                 target = _canonical_uuid(op.target_id)
                 if target is None or target not in owned_active_ids:
                     continue
@@ -275,37 +199,7 @@ class MemoryExtractor:
                     .execute()
                 )
                 owned_active_ids.discard(target)
-                continue
-            if op.op == "UPDATE":
-                target = _canonical_uuid(op.target_id)
-                if (
-                    target is None
-                    or target not in owned_active_ids
-                    or not op.content
-                    or not op.content.strip()
-                ):
-                    continue
-                (
-                    client.table("user_memories")
-                    .update({"valid_to": now_iso})
-                    .eq("id", target)
-                    .eq("user_id", subject.user_id)
-                    .is_("valid_to", "null")
-                    .execute()
-                )
-                owned_active_ids.discard(target)
-                vec = await _embed_document_text(op.content.strip(), clone_id)
-                client.table("user_memories").insert(
-                    {
-                        "user_id": subject.user_id,
-                        "content": op.content.strip(),
-                        "confidence": op.confidence,
-                        "valid_from": now_iso,
-                        "embedding": vec,
-                    }
-                ).execute()
-                continue
-            if op.op == "ADD" and op.content and op.content.strip():
+            if op.op in {"ADD", "UPDATE"} and op.content:
                 vec = await _embed_document_text(op.content.strip(), clone_id)
                 client.table("user_memories").insert(
                     {
@@ -337,11 +231,7 @@ class MemoryExtractor:
         )
         if not should_reflect and plan.episode is not None:
             try:
-                ep_resp = (
-                    client.table("user_episodes")
-                    .select("importance")
-                    .execute()
-                )
+                ep_resp = client.table("user_episodes").select("importance").execute()
                 recent_sum = sum(
                     int(r["importance"])
                     for r in (ep_resp.data or [])
@@ -355,11 +245,7 @@ class MemoryExtractor:
 
         if should_reflect:
             existing_state: dict[str, Any] = {}
-            rel_resp = (
-                client.table("user_relationship_state")
-                .select("user_id, state")
-                .execute()
-            )
+            rel_resp = client.table("user_relationship_state").select("user_id, state").execute()
             for row in rel_resp.data or []:
                 if (
                     isinstance(row, dict)

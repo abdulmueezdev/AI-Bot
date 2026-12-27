@@ -87,9 +87,9 @@ async def test_add_update_invalidate_noop_episode_and_reflection() -> None:
     plan = {
         "operations": [
             {"op": "NOOP"},
-            {"op": "ADD", "content": "Reads Schopenhauer", "confidence": 0.9},
-            {"op": "UPDATE", "target_id": FACT_1, "content": "Moved to Berlin", "confidence": 0.95},
-            {"op": "INVALIDATE", "target_id": FACT_2},
+            {"op": "ADD", "content": "I read Schopenhauer.", "confidence": 0.9},
+            {"op": "UPDATE", "target_id": FACT_1, "content": "I moved to Berlin.", "confidence": 0.95},
+            {"op": "INVALIDATE", "target_id": FACT_2, "content": "I no longer like tea."},
             {"op": "INVALIDATE", "target_id": foreign_id},
         ],
         "episode": {"content": "Discussed moving cities", "importance": 8},
@@ -108,7 +108,7 @@ async def test_add_update_invalidate_noop_episode_and_reflection() -> None:
             auth=auth_a,
             clone_id="alucard",
             session_id="s1",
-            user_message="I moved to Berlin.",
+            user_message="I moved to Berlin. I read Schopenhauer. I no longer like tea.",
             assistant_response="A notable shift.",
             message_id=MSG_1,
             clock=lambda: NOW,
@@ -123,7 +123,7 @@ async def test_add_update_invalidate_noop_episode_and_reflection() -> None:
     ep_inserts = [row for tbl, row in calls["insert"] if tbl == "user_episodes"]
     rel_upserts = [row for tbl, row in calls["upsert"] if tbl == "user_relationship_state"]
 
-    assert [r["content"] for r in mem_inserts] == ["Reads Schopenhauer", "Moved to Berlin"]
+    assert [r["content"] for r in mem_inserts] == ["I read Schopenhauer.", "I moved to Berlin."]
     assert all(len(json.loads(r["embedding"])) == 512 for r in mem_inserts)
     assert len(mem_updates) == 2
     assert all(r["valid_to"] == NOW.isoformat() for r in mem_updates)

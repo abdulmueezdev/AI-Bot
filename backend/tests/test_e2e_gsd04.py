@@ -257,8 +257,14 @@ async def exercise_chat(
                             "message": {
                                 "content": json.dumps(
                                     {
-                                        "operations": [{"op": "INVALIDATE", "target_id": FACT_A}],
-                                        "episode": {"content": "Left Prague", "importance": 6},
+                                        "operations": [
+                                            {
+                                                "op": "INVALIDATE",
+                                                "target_id": FACT_A,
+                                                "content": "I no longer prefer winter in Prague.",
+                                            }
+                                        ],
+                                        "episode": {"content": "Changed winter preference", "importance": 6},
                                     }
                                 )
                             }
@@ -307,7 +313,10 @@ async def exercise_chat(
             sse_a = await client.post(
                 "/api/chat/stream/alucard",
                 headers={"Authorization": "Bearer tok-a"},
-                json={"message": "What happened in July 1924?", "session_id": "shared"},
+                json={
+                    "message": "I no longer prefer winter in Prague. What happened in July 1924?",
+                    "session_id": "shared",
+                },
             )
             assert sse_a.status_code == 200
             first_a = json.loads(sse_a.text.split("\n\n")[0].removeprefix("data: "))
