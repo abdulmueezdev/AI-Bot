@@ -8,22 +8,23 @@ import sys
 from collections.abc import Iterator, Sequence
 from importlib import import_module
 from pathlib import Path
-from typing import Any, TextIO, TypedDict
+from typing import Any, NotRequired, TextIO, TypedDict
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from eval.candidate import SYSTEM_PROMPT as SYSTEM_PROMPT, conversation
 from eval.run_suite import FIXTURES, load_fixture
 from training.sft_checkpoints import resolve_best_checkpoint
 
 FIXTURE_NAMES = ("eqbench", "personagym", "timechara", "honeyhive")
 BATCH_SIZE = 4
-SYSTEM_PROMPT = "You are Franz Kafka in Prague before June 1924. Respond concisely in character with quiet irony, grounded observation, and pre-1924 knowledge only."
 
 
 class Prompt(TypedDict):
     id: str
     prompt: str
+    neutral: NotRequired[bool]
 
 
 class Candidate(TypedDict):
@@ -31,12 +32,14 @@ class Candidate(TypedDict):
     response: str
 
 
-def locked_prompts(fixtures: Path = FIXTURES) -> list[Prompt]:
+def locked_prompts(
+    fixtures: Path = FIXTURES, suite_version: str = "v1"
+) -> list[Prompt]:
     """Load prompts only from the hash-locked suite fixtures."""
     prompts = [
-        Prompt(id=row["id"], prompt=row["prompt"])
+        Prompt(id=row["id"], prompt=row["prompt"], neutral=name == "honeyhive")
         for name in FIXTURE_NAMES
-        for row in load_fixture(fixtures, name)
+        for row in load_fixture(fixtures, name, suite_version)
     ]
     ids = [row["id"] for row in prompts]
     if len(ids) != len(set(ids)) or any(not row["prompt"].strip() for row in prompts):
@@ -82,13 +85,16 @@ def apply_chat_template(
         return render(conversations, **kwargs)
 
 
-def conversations_for(batch: list[Prompt]) -> list[list[dict[str, str]]]:
-    """Use the same system/user turn prefix as the SFT examples."""
+def conversations_for(
+    batch: list[Prompt], with_temporal_guard: bool = False
+) -> list[list[dict[str, str]]]:
+    """Route each turn independently, even across suite boundaries in a batch."""
     return [
-        [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": row["prompt"]},
-        ]
+        conversation(
+            row["prompt"],
+            neutral=row.get("neutral", False),
+            with_temporal_guard=with_temporal_guard,
+        )
         for row in batch
     ]
 
@@ -103,7 +109,7 @@ def clean_response(response: str) -> str:
     ).strip()
 
 
-def inference_model(base_model: str, adapter_path: Path) -> tuple[Any, Any]:
+def inference_model(base_model: str, adapter_path: Path | None) -> tuple[Any, Any]:
     """Load through Unsloth, with a Transformers 4-bit fallback."""
     torch = import_module("torch")
     fast = None
@@ -129,9 +135,10 @@ def inference_model(base_model: str, adapter_path: Path) -> tuple[Any, Any]:
         model, processor = fast.from_pretrained(
             model_name=base_model, load_in_4bit=True, max_seq_length=2048
         )
-    model = import_module("peft").PeftModel.from_pretrained(
-        model, str(adapter_path.resolve()), local_files_only=True
-    )
+    if adapter_path is not None:
+        model = import_module("peft").PeftModel.from_pretrained(
+            model, str(adapter_path.resolve()), local_files_only=True
+        )
     if fast is not None:
         model = fast.for_inference(model) or model
     model.eval()
@@ -139,10 +146,14 @@ def inference_model(base_model: str, adapter_path: Path) -> tuple[Any, Any]:
 
 
 def generate_batches(
-    base_model: str, adapter_path: Path, prompts: list[Prompt], batch_size: int
+    base_model: str,
+    adapter_path: Path | None,
+    prompts: list[Prompt],
+    batch_size: int,
+    with_temporal_guard: bool = False,
 ) -> Iterator[list[Candidate]]:
     """Yield finished batches so a later inference failure preserves earlier rows."""
-    if not all(
+    if adapter_path is not None and not all(
         (adapter_path / name).is_file()
         for name in ("adapter_config.json", "adapter_model.safetensors")
     ):
@@ -153,7 +164,7 @@ def generate_batches(
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     for batch in prompt_batches(prompts, batch_size):
-        conversations = conversations_for(batch)
+        conversations = conversations_for(batch, with_temporal_guard)
         inputs = apply_chat_template(tokenizer, conversations).to(model.device)
         with torch.inference_mode():
             outputs = model.generate(
@@ -192,16 +203,22 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Generate candidate JSONL or validate locked prompts without loading a model."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-model", help="Gemma base model ID or local directory")
-    parser.add_argument(
+    parser.add_argument("--suite-version", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--with-temporal-guard", action="store_true")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--base-only", action="store_true", help="Generate without LoRA"
+    )
+    source.add_argument(
         "--adapter-path", type=Path, help="Local PEFT adapter directory"
     )
-    parser.add_argument("--checkpoint-root", type=Path)
+    source.add_argument("--checkpoint-root", type=Path)
     parser.add_argument("--output-jsonl", type=Path)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    prompts = locked_prompts()
+    prompts = locked_prompts(suite_version=args.suite_version)
     if args.limit is not None:
         if args.limit < 1:
             parser.error("--limit must be positive")
@@ -224,10 +241,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if (
         not args.base_model
         or not args.output_jsonl
-        or bool(args.adapter_path) == bool(args.checkpoint_root)
+        or not (args.adapter_path or args.checkpoint_root or args.base_only)
     ):
         parser.error(
-            "provide --base-model, --output-jsonl and exactly one adapter source"
+            "provide --base-model, --output-jsonl and an adapter source or --base-only"
         )
     try:
         adapter_path = (
@@ -235,13 +252,17 @@ def main(argv: Sequence[str] | None = None) -> None:
             if args.checkpoint_root
             else args.adapter_path
         )
-        if adapter_path is None:
+        if adapter_path is None and not args.base_only:
             raise ValueError("Adapter path is required")
         args.output_jsonl.parent.mkdir(parents=True, exist_ok=True)
         count = 0
         with args.output_jsonl.open("w", encoding="utf-8") as stream:
             for batch in generate_batches(
-                args.base_model, adapter_path, prompts, args.batch_size
+                args.base_model,
+                adapter_path,
+                prompts,
+                args.batch_size,
+                args.with_temporal_guard,
             ):
                 write_rows(stream, batch)
                 count += len(batch)

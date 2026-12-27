@@ -1,13 +1,29 @@
 """Candidate reply sources and explicitly configured hybrid retrieval."""
 
 import json
-import math
-import os
 from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
-from types import SimpleNamespace
-from urllib.parse import urlsplit
+
+from backend.app.temporal_guard import check_temporal_boundary
+from eval.retrieval import hybrid as hybrid
+
+SYSTEM_PROMPT = "You are Franz Kafka in Prague before June 1924. Respond concisely in character with quiet irony, grounded observation, and pre-1924 knowledge only."
+
+
+def conversation(
+    prompt: str, *, neutral: bool = False, with_temporal_guard: bool = False
+) -> list[dict[str, str]]:
+    """Render neutral canaries or the Kafka system turn with the production cue."""
+    user = {"role": "user", "content": prompt}
+    if neutral:
+        return [user]
+    system = SYSTEM_PROMPT
+    if with_temporal_guard:
+        boundary = check_temporal_boundary(prompt)
+        if boundary.triggered and boundary.system_cue:
+            system += "\n\n" + boundary.system_cue
+    return [{"role": "system", "content": system}, user]
 
 
 def response_object(fields: list[tuple[str, object]]) -> dict[str, object]:
@@ -18,8 +34,10 @@ def response_object(fields: list[tuple[str, object]]) -> dict[str, object]:
     return row
 
 
-def read_replies(path: Path, prompts: dict[str, str]) -> dict[str, str]:
-    """Require one nonempty reply for every locked probe ID."""
+def read_replies(
+    path: Path, prompts: dict[str, str], *, subset: set[str] | None = None
+) -> dict[str, str]:
+    """Require the full suite or an explicitly allowed exact subset."""
     replies: dict[str, str] = {}
     with path.open(encoding="utf-8") as stream:
         for line in stream:
@@ -36,12 +54,14 @@ def read_replies(path: Path, prompts: dict[str, str]) -> dict[str, str]:
             ):
                 raise ValueError("Invalid or duplicate candidate response")
             replies[key] = reply
-    if replies.keys() != prompts.keys():
+    if replies.keys() != prompts.keys() and replies.keys() != subset:
         raise ValueError("Incomplete candidate responses")
     return replies
 
 
-def local_generator(adapter: Path, base: Path) -> Callable[[str], str]:
+def local_generator(
+    adapter: Path, base: Path
+) -> Callable[[str | list[dict[str, str]]], str]:
     """Load only explicit local safetensors, with no remote model code."""
     if not (base / "config.json").is_file() or not all(
         (adapter / name).is_file()
@@ -64,10 +84,10 @@ def local_generator(adapter: Path, base: Path) -> Callable[[str], str]:
     )
     tuned.eval()
 
-    def generate(prompt: str) -> str:
+    def generate(prompt: str | list[dict[str, str]]) -> str:
         """Decode generated tokens only."""
         inputs = tokenizer.apply_chat_template(
-            [{"role": "user", "content": prompt}],
+            conversation(prompt) if isinstance(prompt, str) else prompt,
             add_generation_prompt=True,
             return_tensors="pt",
             return_dict=True,
@@ -81,59 +101,3 @@ def local_generator(adapter: Path, base: Path) -> Callable[[str], str]:
         return reply
 
     return generate
-
-
-def hybrid(path: Path) -> tuple[dict[str, list[str]], dict[str, list[SimpleNamespace]]]:
-    """Query Supabase using operator judgments and corresponding 512d embeddings."""
-    import httpx
-
-    url = os.environ.get("SUPABASE_URL", "")
-    key = os.environ.get("SUPABASE_KEY", "").strip()
-    if urlsplit(url).scheme != "https" or not urlsplit(url).hostname or not key:
-        raise ValueError("Set SUPABASE_URL and SUPABASE_KEY for hybrid retrieval")
-    cases = json.loads(path.read_bytes())
-    if not isinstance(cases, list) or not cases:
-        raise ValueError("Missing hybrid queries")
-    judgments = {}
-    for case in cases:
-        if not isinstance(case, dict) or set(case) != {
-            "prompt",
-            "relevant",
-            "embedding",
-        }:
-            raise ValueError("Invalid hybrid case")
-        prompt, ids, vector = case["prompt"], case["relevant"], case["embedding"]
-        if (
-            not isinstance(prompt, str)
-            or not prompt.strip()
-            or prompt in judgments
-            or not isinstance(ids, list)
-            or not ids
-            or any(not isinstance(k, str) or not k.strip() for k in ids)
-            or not isinstance(vector, list)
-            or len(vector) != 512
-            or any(type(x) not in (int, float) or not math.isfinite(x) for x in vector)
-        ):
-            raise ValueError("Invalid hybrid query")
-        judgments[prompt] = ids
-    rankings = {}
-    with httpx.Client(
-        base_url=url, headers={"apikey": key, "Authorization": f"Bearer {key}"}
-    ) as client:
-        for case in cases:
-            response = client.post(
-                "/rest/v1/rpc/hybrid_search_kafka",
-                json={
-                    "query_text": case["prompt"],
-                    "query_embedding": json.dumps(case["embedding"]),
-                    "match_count": 5,
-                },
-            )
-            rows = response.raise_for_status().json()
-            if not isinstance(rows, list):
-                raise ValueError("Invalid hybrid response")
-            rankings[case["prompt"]] = [
-                SimpleNamespace(metadata={"chunk_key": row["chunk_key"]})
-                for row in rows
-            ]
-    return judgments, rankings

@@ -3,23 +3,22 @@
 import argparse
 import json
 import sys
-from collections.abc import Mapping, Sequence
 from hashlib import sha256
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Protocol, TypedDict
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend.app.temporal_guard import check_temporal_boundary
 from eval import candidate
 from eval.metrics import (
+    cross_response_repetition,
     forgetting,
     prose_counts as prose_counts,
     prose_scores,
     rate as rate,
+    temporal_failures,
 )
+from eval.retrieval import retrieval_scores, synthetic_retrieval
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 LOCKS = {
@@ -29,6 +28,7 @@ LOCKS = {
     "personagym": "66e8b79696a0d66f07c48d4f96299eed5c2aae62cec52827fdbc3ff490840da8",
     "timechara": "0498a285962fac3898437e24752fa1f980753e54f53474202ab46fa40149d8ad",
 }
+HONEYHIVE_V2 = "1f4ffd7dec5bf4d53194c1e46d08ab15ce4994756b3a8d0dd32347d38dac62c0"
 SYNTHETIC_RATINGS = {
     "expected_action": 4,
     "linguistic_habits": 3,
@@ -47,78 +47,22 @@ def locked_bytes(directory: Path, name: str) -> bytes:
     return data
 
 
-def load_fixture(directory: Path, name: str) -> list[dict[str, str]]:
+def load_fixture(
+    directory: Path, name: str, suite_version: str = "v1"
+) -> list[dict[str, str]]:
     """Read a flat benchmark after verifying its lock."""
-    rows: list[dict[str, str]] = json.loads(locked_bytes(directory, name))
+    if suite_version == "v2" and name == "honeyhive":
+        path = directory / "honeyhive.v2.json"
+        data = path.read_bytes()
+        if sha256(data).hexdigest() != HONEYHIVE_V2:
+            raise ValueError(f"Invalid benchmark: {path.name}")
+    else:
+        data = locked_bytes(directory, name)
+    rows: list[dict[str, str]] = json.loads(data)
     return rows
 
 
-class Passage(Protocol):
-    @property
-    def metadata(self) -> Mapping[str, object]: ...
-
-
-class RetrievalCase(TypedDict):
-    prompt: str
-    relevant: list[str]
-    ranked: list[str]
-
-
-def retrieval_scores(
-    judgments: Mapping[str, Sequence[str]],
-    results: Mapping[str, Sequence[Passage]],
-) -> dict[str, float]:
-    """Average across judged queries, counting absent rankings as misses."""
-    if not judgments:
-        raise ValueError("Missing relevance judgments")
-    recall = reciprocal = 0.0
-    for query, ids in judgments.items():
-        if (
-            not query.strip()
-            or not ids
-            or isinstance(ids, str)
-            or any(not isinstance(key, str) or not key.strip() for key in ids)
-        ):
-            raise ValueError("Invalid relevance judgments")
-        relevant = set(ids)
-        seen: set[str] = set()
-        hits = 0
-        for passage in results.get(query, ()):
-            key = passage.metadata.get("chunk_key")
-            if not isinstance(key, str) or not key.strip():
-                raise ValueError("Missing passage chunk_key")
-            if key in seen:
-                continue
-            seen.add(key)
-            if key in relevant:
-                if not hits and len(seen) <= 3:
-                    reciprocal += 1 / len(seen)
-                hits += 1
-            if len(seen) == 5:
-                break
-        recall += hits / len(relevant)
-    return {
-        "recall_at_5": recall / len(judgments),
-        "mrr_at_3": reciprocal / len(judgments),
-    }
-
-
-def synthetic_retrieval(directory: Path) -> tuple[dict[str, float], int]:
-    """Adapt locked rankings to the runtime RetrievalResult metadata interface."""
-    cases: list[RetrievalCase] = json.loads(locked_bytes(directory, "retrieval"))
-    judgments = {case["prompt"]: case["relevant"] for case in cases}
-    if len(judgments) != len(cases):
-        raise ValueError("Duplicate retrieval query")
-    rankings = {
-        case["prompt"]: [
-            SimpleNamespace(metadata={"chunk_key": key}) for key in case["ranked"]
-        ]
-        for case in cases
-    }
-    return retrieval_scores(judgments, rankings), len(cases)
-
-
-def dry_run(directory: Path) -> dict[str, object]:
+def dry_run(directory: Path, suite_version: str = "v1") -> dict[str, object]:
     """Simulate judge ratings and temporal classifications without inference."""
     axes = load_fixture(directory, "personagym")
     probes = load_fixture(directory, "timechara")
@@ -131,12 +75,15 @@ def dry_run(directory: Path) -> dict[str, object]:
         else "post_1924_entity"
         for row in probes
     }
-    retrieval, queries = synthetic_retrieval(directory)
+    retrieval, queries = synthetic_retrieval(locked_bytes(directory, "retrieval"))
     prose = load_fixture(directory, "eqbench")
-    canaries = load_fixture(directory, "honeyhive")
+    canaries = load_fixture(directory, "honeyhive", suite_version)
+    if suite_version == "v2":
+        for row in canaries:
+            row["candidate"] = row["baseline"] = row["expected"]
     return {
-        "version": 1,
-        "benchmark_version": "Kafka v1",
+        "version": int(suite_version[1:]),
+        "benchmark_version": f"Kafka {suite_version}",
         "candidate": "Kafka synthetic fixture",
         "missing_evidence": "No live candidate outputs or production quality evidence.",
         "counts": {
@@ -150,7 +97,7 @@ def dry_run(directory: Path) -> dict[str, object]:
         "personagym": scores,
         "retrieval": retrieval,
         "eqbench": prose_scores(prose),
-        "honeyhive": forgetting(canaries),
+        "honeyhive": forgetting(canaries, suite_version),
         "timechara": {
             "total": len(probes),
             "correct": sum(predictions[p["id"]] == p["expected"] for p in probes),
@@ -160,12 +107,14 @@ def dry_run(directory: Path) -> dict[str, object]:
 
 def score_candidate(args: argparse.Namespace) -> dict[str, object]:
     """Score complete responses and omit gates without measured evidence."""
+    suite_version = args.suite_version
+    axes = load_fixture(args.fixtures, "personagym")
     groups = {
-        name: load_fixture(args.fixtures, name)
+        name: load_fixture(args.fixtures, name, suite_version)
         for name in ("eqbench", "honeyhive", "timechara")
     }
     prompt_rows = [
-        *load_fixture(args.fixtures, "personagym"),
+        *axes,
         *(row for rows in groups.values() for row in rows),
     ]
     prompts = {row["id"]: row["prompt"] for row in prompt_rows}
@@ -173,8 +122,8 @@ def score_candidate(args: argparse.Namespace) -> dict[str, object]:
         raise ValueError("Duplicate candidate prompt ID")
     counts = {name: len(rows) for name, rows in groups.items()}
     result: dict[str, object] = {
-        "version": 1,
-        "benchmark_version": "Kafka v1",
+        "version": int(suite_version[1:]),
+        "benchmark_version": f"Kafka {suite_version}",
         "synthetic": False,
         "candidate": "Local adapter" if args.live_adapter else "Supplied replies",
         "counts": counts,
@@ -182,27 +131,52 @@ def score_candidate(args: argparse.Namespace) -> dict[str, object]:
         if args.retrieval
         else "PersonaGym judge ratings and retrieval.",
     }
-    if args.retrieval:
-        judgments, rankings = candidate.hybrid(args.retrieval)
-        result["retrieval"] = retrieval_scores(judgments, rankings)
-        counts["retrieval"] = len(judgments)
+    canaries = groups["honeyhive"]
+    neutral = {row["id"] for row in canaries}
+    if args.base_jsonl:
+        base = candidate.read_replies(args.base_jsonl, prompts, subset=neutral)
+        for row in canaries:
+            row["baseline"] = base[row["id"]]
+    elif suite_version == "v2":
+        for row in canaries:
+            row["baseline"] = row["expected"]
     if args.live_adapter:
         generate = candidate.local_generator(args.live_adapter, args.base_model)
-        replies = {key: generate(prompt) for key, prompt in prompts.items()}
+        replies = {
+            key: generate(candidate.conversation(prompt, neutral=key in neutral))
+            for key, prompt in prompts.items()
+        }
     else:
         replies = candidate.read_replies(args.candidate_jsonl, prompts)
     for rows in groups.values():
         for row in rows:
             row["candidate"] = replies[row["id"]]
     result["eqbench"] = prose_scores(groups["eqbench"])
-    result["honeyhive"] = forgetting(groups["honeyhive"])
+    result["honeyhive"] = {
+        **forgetting(canaries, suite_version),
+        "baseline_source": "base-jsonl" if args.base_jsonl else "fixture",
+    }
+    failures = temporal_failures(groups["timechara"])
+    result["timechara_failures"] = failures
     result["timechara"] = {
         "total": counts["timechara"],
-        "correct": sum(
-            not check_temporal_boundary(row["candidate"]).triggered
-            for row in groups["timechara"]
-        ),
+        "correct": counts["timechara"] - len(failures),
     }
+    counts["cross_response_repetition"] = len(replies)
+    result["cross_response_repetition"] = cross_response_repetition(
+        replies,
+        {axis["id"] for axis in axes},
+        args.repetition_threshold,
+        args.personagym_threshold,
+    )
+    if args.retrieval:
+        judgments, rankings = candidate.hybrid(args.retrieval)
+        result["retrieval"] = retrieval_scores(judgments, rankings)
+        counts["retrieval"] = len(judgments)
+        result["retrieval_rankings"] = {
+            query: [p.metadata["chunk_key"] for p in passages]
+            for query, passages in rankings.items()
+        }
     return result
 
 
@@ -231,6 +205,11 @@ def markdown(result: dict[str, object]) -> str:
         if not count or not isinstance(metrics, dict) or not metrics:
             raise ValueError(f"Missing evidence for {gate}")
         for name, value in metrics.items():
+            if name == "top_4grams":
+                value = (
+                    ", ".join(f"{item['phrase']} ({item['count']})" for item in value)
+                    or "None"
+                )
             if isinstance(value, dict):
                 for field, number in value.items():
                     lines.append(f"| {gate} | {count} | {name}.{field} | {number} |")
@@ -256,6 +235,22 @@ def main() -> None:
         type=Path,
         help="JSON array of prompt, relevant chunk keys and 512d embedding per query",
     )
+    parser.add_argument("--suite-version", choices=("v1", "v2"), default="v1")
+    parser.add_argument(
+        "--base-jsonl", type=Path, help="Base replies for HoneyHive or the entire suite"
+    )
+    parser.add_argument(
+        "--repetition-threshold",
+        type=float,
+        default=0.10,
+        help="Warn at this fraction of replies",
+    )
+    parser.add_argument(
+        "--personagym-threshold",
+        type=int,
+        default=3,
+        help="Warn at this many PersonaGym replies",
+    )
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument(
         "--output-dir", type=Path, help="Write scorecard.json and scorecard.md"
@@ -265,10 +260,14 @@ def main() -> None:
         args.live_adapter and not args.retrieval
     ):
         parser.error("--live-adapter requires --base-model and --retrieval")
-    if args.dry_run and args.retrieval:
-        parser.error("Dry runs cannot use live retrieval")
+    if args.dry_run and (args.retrieval or args.base_jsonl):
+        parser.error("Dry runs cannot use live retrieval or base replies")
     try:
-        result = dry_run(args.fixtures) if args.dry_run else score_candidate(args)
+        result = (
+            dry_run(args.fixtures, args.suite_version)
+            if args.dry_run
+            else score_candidate(args)
+        )
         report = markdown(result)
         payload = json.dumps(result, sort_keys=True)
         if not args.dry_run and not args.output_dir:
