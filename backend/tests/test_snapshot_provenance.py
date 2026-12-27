@@ -12,7 +12,9 @@ from tests.test_owner_apis import MSG_A, USER_A, USER_B
 def test_snapshot_provenance() -> None:
     """Replay the complete schema and exercise both authenticated JWT types."""
     migrations = Path(__file__).parents[1] / "supabase/migrations"
-    sql = "\n".join(path.read_text() for path in sorted(migrations.glob("*.sql")))
+    paths = sorted(migrations.glob("*.sql"))
+    assert [path.name[:3] for path in paths] == [f"{i:03d}" for i in range(1, 8)]
+    sql = "\n".join(path.read_text() for path in paths)
     denied = f"""
         DO $$
         BEGIN
@@ -39,6 +41,9 @@ def test_snapshot_provenance() -> None:
         GRANT USAGE ON SCHEMA auth TO authenticated;
         CREATE TABLE auth.users (id uuid PRIMARY KEY, is_anonymous boolean);
         INSERT INTO auth.users VALUES ('{USER_A}', false), ('{USER_B}', true);
+        CREATE TABLE public.entity_memory (id integer);
+        CREATE TABLE public.episodic_memory (id integer);
+        GRANT ALL ON public.entity_memory, public.episodic_memory TO PUBLIC, anon, authenticated;
         CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
             SELECT (current_setting('request.jwt.claims', true)::jsonb ->> 'sub')::uuid
         $$;
@@ -85,9 +90,24 @@ def test_snapshot_provenance() -> None:
         SELECT 'b_count', count(*) FROM chat_messages;
         SET request.jwt.claims = '{{"sub":"{USER_A}","is_anonymous":false}}';
         SELECT 'a_count', count(*) FROM chat_messages;
+        SELECT (SELECT relrowsecurity FROM pg_class WHERE oid='public.entity_memory'::regclass),
+               (SELECT relrowsecurity FROM pg_class WHERE oid='public.episodic_memory'::regclass),
+               has_table_privilege('anon', 'public.entity_memory', 'SELECT'),
+               has_table_privilege('authenticated', 'public.episodic_memory', 'SELECT');
         """
     ).splitlines()
-    assert output == ["up", "down|test", "b_count|0", "a_count|1"]
+    assert output == ["up", "down|test", "b_count|0", "a_count|1", "t|t|f|f"]
+
+
+def test_legacy_memory_lock_replays_without_legacy_tables() -> None:
+    """Allow fresh projects without the historic tables to apply the lock."""
+    migration = (
+        Path(__file__).parents[1]
+        / "supabase/migrations/007_lock_legacy_memory_tables.sql"
+    ).read_text()
+    assert run_sql(
+        f"CREATE ROLE anon; CREATE ROLE authenticated; {migration} {migration} SELECT 'ok';"
+    ).strip() == "ok"
 
 
 def test_snapshot_client_requires_separate_server_key() -> None:
