@@ -77,6 +77,16 @@ export default function ChatMessage({
           </div>
         ) : null}
 
+        {message.truncated && !message.error ? (
+          <p
+            role="status"
+            data-testid="message-truncated-note"
+            className="mt-3 font-mono font-normal text-xs text-outline border-l-2 border-outline pl-3"
+          >
+            Reply reached the length ceiling before finishing. Ask Kafka to continue if needed.
+          </p>
+        ) : null}
+
         {message.error ? (
           <div
             role="alert"

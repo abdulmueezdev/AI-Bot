@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Trash2, X } from "lucide-react";
@@ -10,6 +10,15 @@ import {
   fetchMemories,
   type MemoryItem,
 } from "@/lib/api";
+import {
+  canAutoLoad,
+  createMemoryLoadGuard,
+  onDrawerClosed,
+  onLoadFailure,
+  onLoadStart,
+  onLoadSuccess,
+  syncGuardIdentity,
+} from "@/lib/memoryLoadGuard";
 import type { AuthState } from "@/lib/supabase";
 import ForgetMemoryDialog from "@/components/ForgetMemoryDialog";
 
@@ -45,6 +54,22 @@ export default function ArchiveDrawer({
   const [error, setError] = useState<string | null>(null);
   const [pendingForget, setPendingForget] = useState<MemoryItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const authRef = useRef(auth);
+  const guardRef = useRef(createMemoryLoadGuard(auth.userId));
+
+  useEffect(() => {
+    authRef.current = auth;
+  }, [auth]);
+
+  useEffect(() => {
+    const synced = syncGuardIdentity(guardRef.current, auth.userId);
+    guardRef.current = synced.state;
+    if (synced.identityChanged) {
+      setMemories([]);
+      setPendingForget(null);
+      setError(null);
+    }
+  }, [auth.userId]);
 
   useEffect(() => {
     if (open) {
@@ -52,29 +77,50 @@ export default function ArchiveDrawer({
     }
   }, [open, defaultTab]);
 
-  const loadMemories = useCallback(async () => {
-    if (auth.status !== "ready") return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchMemories(auth.accessToken, refreshToken);
-      setMemories(res.memories);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.userMessage
-          : "Could not load remembered facts."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [auth.accessToken, auth.status, refreshToken]);
+  const loadMemories = useCallback(
+    async (manual = false) => {
+      const currentAuth = authRef.current;
+      if (currentAuth.status !== "ready") return;
+      const requestUserId = currentAuth.userId;
 
+      guardRef.current = onLoadStart(guardRef.current, manual);
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetchMemories(currentAuth.accessToken, refreshToken);
+        if (authRef.current.userId !== requestUserId) return;
+        guardRef.current = onLoadSuccess(guardRef.current);
+        setMemories(res.memories);
+      } catch (err) {
+        if (authRef.current.userId !== requestUserId) return;
+        const isAuthError =
+          err instanceof ApiError &&
+          (err.status === 401 || err.code === "auth_expired");
+        guardRef.current = onLoadFailure(guardRef.current, isAuthError);
+        setError(
+          err instanceof ApiError
+            ? err.userMessage
+            : "Could not load remembered facts."
+        );
+      } finally {
+        if (authRef.current.userId === requestUserId) {
+          setLoading(false);
+        }
+      }
+    },
+    [refreshToken]
+  );
+
+  // Depend on status/userId only so token refreshes never re-trigger fetches.
   useEffect(() => {
-    if (open && auth.status === "ready") {
-      loadMemories();
+    if (!open) {
+      guardRef.current = onDrawerClosed(guardRef.current);
+      return;
     }
-  }, [open, auth.status, loadMemories]);
+    if (canAutoLoad(guardRef.current, open, auth.status === "ready")) {
+      void loadMemories(false);
+    }
+  }, [open, auth.status, auth.userId, loadMemories]);
 
   const handleConfirmForget = async (memory: MemoryItem) => {
     setDeleting(true);
@@ -205,7 +251,7 @@ export default function ArchiveDrawer({
                         <span>{error}</span>
                         <button
                           type="button"
-                          onClick={loadMemories}
+                          onClick={() => void loadMemories(true)}
                           className="min-h-11 px-2 underline shrink-0 text-brutal-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brutal-text"
                         >
                           Retry

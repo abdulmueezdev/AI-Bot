@@ -10,8 +10,10 @@ import {
 } from "@/lib/api";
 import {
   ensureAnonymousSession,
+  reconcileRefreshedAuth,
   refreshAnonymousSession,
   type AuthState,
+  type RefreshedSession,
 } from "@/lib/supabase";
 
 export type ChatMessageItem = {
@@ -26,6 +28,7 @@ export type ChatMessageItem = {
   feedbackError?: string | null;
   feedbackPending?: boolean;
   isStreaming?: boolean;
+  truncated?: boolean;
   error?: ApiError | null;
 };
 
@@ -42,6 +45,9 @@ export function useKafkaChat() {
   );
   const abortRef = useRef<AbortController | null>(null);
   const authRef = useRef<AuthState>(auth);
+  const inflightTurnRef = useRef<{ userId: string; assistantId: string } | null>(
+    null
+  );
 
   useEffect(() => {
     authRef.current = auth;
@@ -60,17 +66,49 @@ export function useKafkaChat() {
 
   const refreshToken = useCallback(async (): Promise<string | null> => {
     const fresh = await refreshAnonymousSession();
-    if (fresh) {
-      setAuth((prev) =>
-        prev.userId
-          ? { status: "ready", accessToken: fresh, userId: prev.userId }
-          : prev
-      );
-      return fresh;
+    let candidate: RefreshedSession | null = fresh;
+    if (!candidate) {
+      const reAuth = await ensureAnonymousSession();
+      if (reAuth.status === "ready") {
+        candidate = { accessToken: reAuth.accessToken, userId: reAuth.userId };
+      }
     }
-    const reAuth = await ensureAnonymousSession();
-    setAuth(reAuth);
-    return reAuth.accessToken;
+
+    const { nextAuth, identityChanged } = reconcileRefreshedAuth(
+      authRef.current,
+      candidate
+    );
+    authRef.current = nextAuth;
+    setAuth(nextAuth);
+
+    if (identityChanged) {
+      resetSessionId();
+      setActiveDrawerMessageId(null);
+      const turn = inflightTurnRef.current;
+      if (turn) {
+        setMessages((prev) =>
+          prev
+            .filter((item) => item.id === turn.userId || item.id === turn.assistantId)
+            .map((item) =>
+              item.id === turn.assistantId
+                ? {
+                    ...item,
+                    messageId: undefined,
+                    citations: [],
+                    memoryHitsCount: 0,
+                    rating: null,
+                    feedbackError: null,
+                    truncated: false,
+                  }
+                : item
+            )
+        );
+      } else {
+        setMessages([]);
+      }
+    }
+
+    return nextAuth.accessToken;
   }, []);
 
   const runStream = useCallback(
@@ -91,7 +129,7 @@ export function useKafkaChat() {
       }
 
       try {
-        await streamChat({
+        const result = await streamChat({
           message: promptText,
           sessionId: getSessionId(),
           accessToken: currentAuth.accessToken,
@@ -117,7 +155,12 @@ export function useKafkaChat() {
         setMessages((prev) =>
           prev.map((item) =>
             item.id === assistantLocalId
-              ? { ...item, isStreaming: false, error: null }
+              ? {
+                  ...item,
+                  isStreaming: false,
+                  truncated: result.truncated,
+                  error: null,
+                }
               : item
           )
         );
@@ -143,6 +186,9 @@ export function useKafkaChat() {
         if (abortRef.current === controller) {
           abortRef.current = null;
         }
+        if (inflightTurnRef.current?.assistantId === assistantLocalId) {
+          inflightTurnRef.current = null;
+        }
         setIsStreaming(false);
       }
     },
@@ -156,6 +202,10 @@ export function useKafkaChat() {
 
       const userLocalId = crypto.randomUUID();
       const assistantLocalId = crypto.randomUUID();
+      inflightTurnRef.current = {
+        userId: userLocalId,
+        assistantId: assistantLocalId,
+      };
 
       setMessages((prev) => [
         ...prev,
@@ -190,6 +240,12 @@ export function useKafkaChat() {
       if (isStreaming) return;
       const target = messages.find((m) => m.id === assistantLocalId);
       if (!target || !target.promptText) return;
+      const idx = messages.indexOf(target);
+      const prevUser = idx > 0 ? messages[idx - 1] : null;
+      inflightTurnRef.current = {
+        userId: prevUser?.role === "user" ? prevUser.id : "",
+        assistantId: assistantLocalId,
+      };
 
       setMessages((prev) =>
         prev.map((item) =>
@@ -202,6 +258,7 @@ export function useKafkaChat() {
                 messageId: undefined,
                 rating: null,
                 feedbackError: null,
+                truncated: false,
                 error: null,
                 isStreaming: true,
               }

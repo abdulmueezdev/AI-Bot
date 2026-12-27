@@ -3,6 +3,7 @@ export type ApiErrorCode =
   | "validation_error"
   | "auth_expired"
   | "stream_interrupted"
+  | "stream_truncated"
   | "not_found"
   | "network_error"
   | "unknown";
@@ -33,12 +34,15 @@ export interface StreamDelta {
   citations: string[];
   memory_hits_count: number;
   message_id: string;
+  truncated?: boolean;
+  finish_reason?: string | null;
 }
 
 export interface StreamResult {
   messageId: string;
   citations: string[];
   memoryHitsCount: number;
+  truncated: boolean;
 }
 
 export interface MemoryItem {
@@ -79,6 +83,8 @@ const USER_MESSAGES: Record<ApiErrorCode, string> = {
     "Your session seal expired and could not be renewed. Retry to open a fresh folio.",
   stream_interrupted:
     "The dispatch cut off before the final line. What arrived remains above; retry for a complete reply.",
+  stream_truncated:
+    "The dispatch reached the length ceiling before finishing. What arrived remains above; retry or ask Kafka to continue.",
   not_found: "That record could not be located in the Prague archive.",
   network_error:
     "Could not reach the Prague archive. Check your connection and try again.",
@@ -163,6 +169,40 @@ async function fetchWithRefresh(
   return res;
 }
 
+// Hold back a trailing CR so CRLF split across chunks normalizes intact.
+export function drainSseFrames(
+  buffer: string,
+  flush = false
+): { frames: string[]; remainder: string } {
+  let trailingCr = "";
+  let working = buffer;
+  if (!flush && working.endsWith("\r")) {
+    trailingCr = "\r";
+    working = working.slice(0, -1);
+  }
+
+  const normalized = working.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const frames: string[] = [];
+  let cursor = 0;
+
+  while (true) {
+    const boundary = normalized.indexOf("\n\n", cursor);
+    if (boundary === -1) break;
+    frames.push(normalized.slice(cursor, boundary));
+    cursor = boundary + 2;
+  }
+
+  if (flush) {
+    const tail = normalized.slice(cursor);
+    if (tail.trim()) {
+      frames.push(tail);
+    }
+    return { frames, remainder: "" };
+  }
+
+  return { frames, remainder: normalized.slice(cursor) + trailingCr };
+}
+
 function parseSseFrame(rawFrame: string): { event: string; data: string } | null {
   if (!rawFrame.trim()) return null;
   let event = "message";
@@ -179,6 +219,42 @@ function parseSseFrame(rawFrame: string): { event: string; data: string } | null
 
   if (dataLines.length === 0) return null;
   return { event, data: dataLines.join("\n") };
+}
+
+function parseErrorFrame(data: string): ApiError {
+  try {
+    const payload = JSON.parse(data) as { code?: unknown } | null;
+    const code =
+      payload && typeof payload === "object" && typeof payload.code === "string"
+        ? payload.code
+        : "";
+    if (code === "truncated" || code === "length" || code === "max_tokens") {
+      return new ApiError(0, "stream_truncated", true, USER_MESSAGES.stream_truncated);
+    }
+  } catch {
+    // Non-JSON error frame falls through to stream_interrupted.
+  }
+  return new ApiError(0, "stream_interrupted", true, USER_MESSAGES.stream_interrupted);
+}
+
+function parseDeltaFrame(data: string): StreamDelta {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    throw new ApiError(0, "stream_interrupted", true, USER_MESSAGES.stream_interrupted);
+  }
+
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    typeof (parsed as { token?: unknown }).token !== "string"
+  ) {
+    throw new ApiError(0, "stream_interrupted", true, USER_MESSAGES.stream_interrupted);
+  }
+
+  return parsed as StreamDelta;
 }
 
 export interface StreamChatParams {
@@ -219,61 +295,66 @@ export async function streamChat({
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
   let doneReceived = false;
+  let hasVisibleOutput = false;
+  let truncated = false;
   let messageId = "";
   let citations: string[] = [];
   let memoryHitsCount = 0;
 
+  const handleFrames = (frames: string[]) => {
+    for (const frameText of frames) {
+      const frame = parseSseFrame(frameText);
+      if (!frame) continue;
+
+      if (frame.event === "error") {
+        throw parseErrorFrame(frame.data);
+      }
+
+      if (frame.data === "[DONE]") {
+        doneReceived = true;
+        return;
+      }
+
+      const parsed = parseDeltaFrame(frame.data);
+      messageId = parsed.message_id || messageId;
+      if (Array.isArray(parsed.citations)) {
+        citations = parsed.citations;
+      }
+      if (typeof parsed.memory_hits_count === "number") {
+        memoryHitsCount = parsed.memory_hits_count;
+      }
+      if (parsed.token.length > 0) {
+        hasVisibleOutput = true;
+      }
+      if (parsed.truncated === true || parsed.finish_reason === "length") {
+        truncated = true;
+      }
+      onDelta({
+        token: parsed.token,
+        citations,
+        memory_hits_count: memoryHitsCount,
+        message_id: messageId,
+        truncated: parsed.truncated,
+        finish_reason: parsed.finish_reason,
+      });
+    }
+  };
+
   try {
     while (true) {
       const { value, done } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-      let boundary = buffer.indexOf("\n\n");
-
-      while (boundary !== -1) {
-        const frameText = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        boundary = buffer.indexOf("\n\n");
-
-        const frame = parseSseFrame(frameText);
-        if (!frame) continue;
-
-        if (frame.event === "error") {
-          throw new ApiError(
-            0,
-            "stream_interrupted",
-            true,
-            USER_MESSAGES.stream_interrupted
-          );
-        }
-
-        if (frame.data === "[DONE]") {
-          doneReceived = true;
-          break;
-        }
-
-        let parsed: StreamDelta;
-        try {
-          parsed = JSON.parse(frame.data) as StreamDelta;
-        } catch {
-          continue;
-        }
-
-        messageId = parsed.message_id || messageId;
-        if (Array.isArray(parsed.citations)) {
-          citations = parsed.citations;
-        }
-        if (typeof parsed.memory_hits_count === "number") {
-          memoryHitsCount = parsed.memory_hits_count;
-        }
-        onDelta({
-          token: typeof parsed.token === "string" ? parsed.token : "",
-          citations,
-          memory_hits_count: memoryHitsCount,
-          message_id: messageId,
-        });
+      if (done) {
+        buffer += decoder.decode();
+        const drained = drainSseFrames(buffer, true);
+        buffer = drained.remainder;
+        handleFrames(drained.frames);
+        break;
       }
+
+      buffer += decoder.decode(value, { stream: true });
+      const drained = drainSseFrames(buffer, false);
+      buffer = drained.remainder;
+      handleFrames(drained.frames);
 
       if (doneReceived) break;
     }
@@ -284,11 +365,11 @@ export async function streamChat({
     reader.releaseLock();
   }
 
-  if (!doneReceived) {
+  if (!doneReceived || !hasVisibleOutput) {
     throw new ApiError(0, "stream_interrupted", true, USER_MESSAGES.stream_interrupted);
   }
 
-  return { messageId, citations, memoryHitsCount };
+  return { messageId, citations, memoryHitsCount, truncated };
 }
 
 export interface SubmitFeedbackParams {

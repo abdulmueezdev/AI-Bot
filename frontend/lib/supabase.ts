@@ -5,8 +5,34 @@ export type AuthState =
   | { status: "ready"; accessToken: string; userId: string }
   | { status: "stateless"; accessToken: null; userId: null; error?: string };
 
+export type RefreshedSession = {
+  accessToken: string;
+  userId: string;
+};
+
 let clientInstance: SupabaseClient | null | undefined;
 let inflightSession: Promise<AuthState> | null = null;
+let inflightRefresh: Promise<RefreshedSession | null> | null = null;
+
+export function reconcileRefreshedAuth(
+  prev: AuthState,
+  next: RefreshedSession | null
+): { nextAuth: AuthState; identityChanged: boolean } {
+  if (next) {
+    return {
+      nextAuth: {
+        status: "ready",
+        accessToken: next.accessToken,
+        userId: next.userId,
+      },
+      identityChanged: Boolean(prev.userId && prev.userId !== next.userId),
+    };
+  }
+  return {
+    nextAuth: { status: "stateless", accessToken: null, userId: null },
+    identityChanged: Boolean(prev.userId),
+  };
+}
 
 function getSupabaseClient(): SupabaseClient | null {
   if (typeof window === "undefined") return null;
@@ -96,23 +122,52 @@ export async function ensureAnonymousSession(): Promise<AuthState> {
   return inflightSession;
 }
 
-export async function refreshAnonymousSession(): Promise<string | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
+export async function refreshAnonymousSession(
+  clientOverride?: SupabaseClient | null
+): Promise<RefreshedSession | null> {
+  const useDefault = clientOverride === undefined;
+  if (useDefault && inflightRefresh) return inflightRefresh;
 
-  try {
-    const { data: refreshed, error } = await client.auth.refreshSession();
-    if (!error && refreshed.session?.access_token) {
-      return refreshed.session.access_token;
-    }
+  const run = async (): Promise<RefreshedSession | null> => {
+    const client = useDefault ? getSupabaseClient() : clientOverride;
+    if (!client) return null;
 
-    await client.auth.signOut({ scope: "local" });
-    const { data: created, error: signInErr } = await client.auth.signInAnonymously();
-    if (signInErr || !created.session?.access_token) {
+    try {
+      const { data: refreshed, error } = await client.auth.refreshSession();
+      if (
+        !error &&
+        refreshed.session?.access_token &&
+        refreshed.session.user?.id
+      ) {
+        return {
+          accessToken: refreshed.session.access_token,
+          userId: refreshed.session.user.id,
+        };
+      }
+
+      await client.auth.signOut({ scope: "local" });
+      const { data: created, error: signInErr } =
+        await client.auth.signInAnonymously();
+      if (
+        signInErr ||
+        !created.session?.access_token ||
+        !created.session.user?.id
+      ) {
+        return null;
+      }
+      return {
+        accessToken: created.session.access_token,
+        userId: created.session.user.id,
+      };
+    } catch {
       return null;
     }
-    return created.session.access_token;
-  } catch {
-    return null;
-  }
+  };
+
+  if (!useDefault) return run();
+
+  inflightRefresh = run().finally(() => {
+    inflightRefresh = null;
+  });
+  return inflightRefresh;
 }
