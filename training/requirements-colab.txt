@@ -2,6 +2,6 @@
 unsloth==2026.12.16
 unsloth_zoo==2026.12.13
 trl==0.29.0
-transformers==5.5.4
+transformers==5.18.0
 peft==0.19.1
 bitsandbytes==0.49.2

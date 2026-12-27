@@ -401,3 +401,4 @@ Overall, the response quality is exceptionally high. The RAG system effectively 
 
 TASK-56 hardened Colab cleanup, best-checkpoint selection, Gemma 4 inference parity, and incremental candidate JSONL. All 2,400 train rows begin with a system turn.
 Checks: eval/training 169 passed; scoped Ruff passed; strict mypy 0 errors in 3 runtime files.
+TASK-57 upgraded training/requirements-colab.txt transformers pin 5.5.4 → 5.18.0 (latest compatible with unsloth==2026.12.16 <=5.18.0, unsloth_zoo==2026.12.13, trl==0.29.0; includes gemma4_unified in CONFIG_MAPPING).
