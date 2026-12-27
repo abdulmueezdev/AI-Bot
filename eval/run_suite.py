@@ -164,7 +164,13 @@ def score_candidate(args: argparse.Namespace) -> dict[str, object]:
         name: load_fixture(args.fixtures, name)
         for name in ("eqbench", "honeyhive", "timechara")
     }
-    prompts = {row["id"]: row["prompt"] for rows in groups.values() for row in rows}
+    prompt_rows = [
+        *load_fixture(args.fixtures, "personagym"),
+        *(row for rows in groups.values() for row in rows),
+    ]
+    prompts = {row["id"]: row["prompt"] for row in prompt_rows}
+    if len(prompts) != len(prompt_rows):
+        raise ValueError("Duplicate candidate prompt ID")
     counts = {name: len(rows) for name, rows in groups.items()}
     result: dict[str, object] = {
         "version": 1,
@@ -241,7 +247,7 @@ def main() -> None:
     mode.add_argument(
         "--candidate-jsonl",
         type=Path,
-        help="One id and response per EQBench, HoneyHive and TimeChara case",
+        help="One id and response per locked EQBench, PersonaGym, HoneyHive and TimeChara case",
     )
     mode.add_argument("--live-adapter", type=Path)
     parser.add_argument("--base-model", type=Path, help="Local base model directory")

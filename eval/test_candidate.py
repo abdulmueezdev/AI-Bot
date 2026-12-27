@@ -19,7 +19,7 @@ def test_scorecards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             if gate == "honeyhive"
             else "1930",
         }
-        for gate in ("eqbench", "timechara", "honeyhive")
+        for gate in ("eqbench", "personagym", "timechara", "honeyhive")
         for row in run_suite.load_fixture(run_suite.FIXTURES, gate)
     ]
     monkeypatch.setattr(

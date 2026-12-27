@@ -216,8 +216,18 @@ def main() -> None:
     parser.add_argument("--repo")
     parser.add_argument("--used-cu", type=float)
     parser.add_argument("--planned-cu", type=float)
-    parser.add_argument("--max-run-cu", type=float, default=40, help="Per-run CU cap (default and maximum 40)")
+    parser.add_argument(
+        "--max-run-cu",
+        type=float,
+        default=40,
+        help="Per-run CU cap (default and maximum 40)",
+    )
     parser.add_argument("--runtime-minutes", type=float, default=60)
+    parser.add_argument(
+        "--keep-runtime",
+        action="store_true",
+        help="Leave Drive mounted and the Colab runtime assigned after training",
+    )
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps(dict(model_name=MODEL, load_in_4bit=True, **OPTIONS)))
@@ -237,10 +247,11 @@ def main() -> None:
             args.max_run_cu,
         )
     finally:
-        try:
-            drive.flush_and_unmount()
-        finally:
-            runtime.unassign()
+        if not args.keep_runtime:
+            try:
+                drive.flush_and_unmount()
+            finally:
+                runtime.unassign()
 
 
 if __name__ == "__main__":

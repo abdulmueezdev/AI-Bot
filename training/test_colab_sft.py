@@ -135,6 +135,42 @@ def test_trainer_setup(stack):
     assert_masked(trainer)
 
 
+def test_keep_runtime_leaves_drive_available(monkeypatch):
+    import sys
+    from unittest.mock import Mock
+
+    from training import colab_sft_gemma4_12b as script
+
+    colab = Mock()
+    modules = {
+        "google.colab.drive": colab.drive,
+        "google.colab.runtime": colab.runtime,
+    }
+    monkeypatch.setattr(script, "import_module", lambda name: modules[name])
+    monkeypatch.setattr(script, "train_from_drive", lambda *args: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "sft",
+            "--colab",
+            "--repo",
+            "owner/private",
+            "--used-cu",
+            "190",
+            "--planned-cu",
+            "10",
+            "--max-run-cu",
+            "10",
+            "--keep-runtime",
+        ],
+    )
+    script.main()
+    colab.drive.mount.assert_called_once_with("/content/drive")
+    colab.drive.flush_and_unmount.assert_not_called()
+    colab.runtime.unassign.assert_not_called()
+
+
 def assert_masked(trainer):
     """Check prompt exclusion and retained targets in both datasets."""
     for data in (trainer.train_dataset, trainer.eval_dataset):
@@ -185,9 +221,12 @@ def test_colab_entry(entry, failure, stack, tmp_path, monkeypatch):
     modules = {"google.colab.drive": colab.drive, "google.colab.runtime": colab.runtime}
     monkeypatch.setattr(script, "import_module", lambda name: modules.get(name, stack))
     original = script.train_from_drive
-    monkeypatch.setattr(
-        script, "train_from_drive", lambda root, *args: original(tmp_path, *args)
-    )
+
+    def train_from_drive(root, *args):
+        assert root == Path("/content/drive/MyDrive/sft")
+        return original(tmp_path, *args)
+
+    monkeypatch.setattr(script, "train_from_drive", train_from_drive)
     if failure == "flush":
         colab.drive.flush_and_unmount.side_effect = RuntimeError("flush")
 
