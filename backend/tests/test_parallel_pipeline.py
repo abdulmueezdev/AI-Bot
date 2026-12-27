@@ -75,7 +75,7 @@ async def test_prepare_gathers_guard_rag_and_memory_concurrently() -> None:
         patch("app.orchestrator.get_memory_manager", return_value=mm),
         patch("app.orchestrator.check_temporal_boundary", side_effect=timed_guard),
     ):
-        chat = await _prepare("alucard", "What happened in 1984?", "s1", auth=auth_a)
+        chat = await _prepare("alucard", "What happened in Prague in 1984?", "s1", auth=auth_a)
 
     ev = dict(events)
     assert ev["rag_start"] < ev["mem_end"]

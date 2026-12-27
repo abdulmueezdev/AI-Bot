@@ -42,7 +42,7 @@ def _candidates(count: int) -> list[RetrievalResult]:
 
 
 @pytest.mark.asyncio
-async def test_reranks_forty_candidates_to_six_with_stable_citations() -> None:
+async def test_reranks_forty_candidates_and_filters_low_scores() -> None:
     pool = _candidates(40)
     captured: dict[str, Any] = {}
 
@@ -60,7 +60,7 @@ async def test_reranks_forty_candidates_to_six_with_stable_citations() -> None:
                         {"id": 9, "score": 1.1},
                         {"id": 30, "score": 1.1},
                         {"id": 0, "score": 4.0},
-                        {"id": 22, "score": 0.4},
+                        {"id": 22, "score": 0.20},
                     ]
                 },
             },
@@ -83,7 +83,6 @@ async def test_reranks_forty_candidates_to_six_with_stable_citations() -> None:
         "k/09",
         "k/30",
         "k/22",
-        "k/15",
     ]
     assert [r.metadata["source_file"] for r in results] == [
         "source_00.md",
@@ -91,9 +90,8 @@ async def test_reranks_forty_candidates_to_six_with_stable_citations() -> None:
         "source_09.md",
         "source_30.md",
         "source_22.md",
-        "source_15.md",
     ]
-    assert [r.metadata["rerank_rank"] for r in results] == [1, 2, 3, 4, 5, 6]
+    assert [r.metadata["rerank_rank"] for r in results] == [1, 2, 3, 4, 5]
     assert all(r.metadata["retrieval_mode"] == "reranked" for r in results)
 
 
@@ -163,7 +161,7 @@ async def test_malformed_ranks_retain_rrf_order(payload: dict[str, Any]) -> None
         patch("app.reranker.get_settings", return_value=_settings()),
         patch("app.reranker.httpx.AsyncClient", return_value=client),
     ):
-        results = await rerank_passages("query", pool)
+        results = await rerank_passages("passage", pool)
 
     assert [r.metadata["chunk_key"] for r in results] == [f"k/{i:02d}" for i in range(6)]
 
@@ -179,18 +177,19 @@ async def test_malformed_ranks_retain_rrf_order(payload: dict[str, Any]) -> None
 )
 async def test_http_errors_and_timeouts_retain_rrf_order(handler: Any) -> None:
     pool = _candidates(8)
+    pool[0] = RetrievalResult(text="Unrelated", metadata={}, similarity=0.033)
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     with (
         patch("app.reranker.get_settings", return_value=_settings()),
         patch("app.reranker.httpx.AsyncClient", return_value=client),
     ):
-        results = await rerank_passages("query", pool)
+        results = await rerank_passages("passage", pool)
 
-    assert [r.metadata["chunk_key"] for r in results] == [f"k/{i:02d}" for i in range(6)]
+    assert [r.metadata["chunk_key"] for r in results] == [f"k/{i:02d}" for i in range(1, 7)]
 
 
 @pytest.mark.asyncio
-async def test_fewer_than_six_and_empty_and_backfill() -> None:
+async def test_partial_scores_never_backfill_unscored_rows() -> None:
     pool = _candidates(3)
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -204,9 +203,9 @@ async def test_fewer_than_six_and_empty_and_backfill() -> None:
         patch("app.reranker.get_settings", return_value=_settings()),
         patch("app.reranker.httpx.AsyncClient", return_value=client),
     ):
-        results = await rerank_passages("query", pool)
+        results = await rerank_passages("passage", pool)
 
-    assert [r.metadata["chunk_key"] for r in results] == ["k/02", "k/00", "k/01"]
+    assert [r.metadata["chunk_key"] for r in results] == ["k/02"]
     assert await rerank_passages("query", []) == []
 
 
@@ -223,7 +222,26 @@ async def test_missing_credentials_make_zero_remote_calls(
         ),
         patch("app.reranker.httpx.AsyncClient") as client_cls,
     ):
-        results = await rerank_passages("query", pool)
+        results = await rerank_passages("passage", pool)
 
     client_cls.assert_not_called()
     assert [r.metadata["chunk_key"] for r in results] == [f"k/{i:02d}" for i in range(6)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("minimum,expected", [(0.20, []), (0.19, ["k/01"])])
+async def test_scored_results_respect_config_even_with_keyword_overlap(
+    minimum: float, expected: list[str]
+) -> None:
+    settings = _settings()
+    settings.reranker_min_score = minimum
+    payload = {"success": True, "result": [{"id": 1, "score": 0.19}]}
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+    )
+    with (
+        patch("app.reranker.get_settings", return_value=settings),
+        patch("app.reranker.httpx.AsyncClient", return_value=client),
+    ):
+        results = await rerank_passages("public passage", _candidates(3))
+    assert [r.metadata["chunk_key"] for r in results] == expected

@@ -61,7 +61,7 @@ def test_chat_stream(memory: MagicMock, status: int) -> None:
     assert first == {
         "token": "A\n\ndata: B",
         "message_id": first["message_id"],
-        "citations": ["diaries.md"],
+        "citations": [],
         "memory_hits_count": 1,
     }
     if interrupted:

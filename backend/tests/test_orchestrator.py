@@ -71,10 +71,12 @@ class TestHandleChat:
 
         result = await handle_chat(
             clone_id="alucard",
-            message="What do you think about hope?",
+            message="What do you think about hope and human suffering?",
             session_id="test_session",
         )
 
+        mock_embed.assert_awaited_once()
+        mock_vector.assert_awaited_once()
         assert isinstance(result, ChatResult)
         assert result.clone_id == "alucard"
         assert result.model_used == "qwen/qwen3.8-27b"

@@ -25,10 +25,10 @@ from app.llm_client import LLMResponse, generate, generate_stream
 from app.memory_manager import MemoryManager, PrivateMemoryContext, get_memory_manager
 from app.owner_service import record_completed_message
 from app.prompt_builder import PromptResult, build_prompt, detect_calendar_query
-from app.reranker import rerank_passages
+from app.reranker import rerank_passages, should_skip_retrieval
 from app.safety import sanitize_input, validate_clone_id
 from app.temporal_guard import TemporalCheckResult, check_temporal_boundary
-from app.vector_store import RetrievalResult, query as vector_query
+from app.vector_store import KAFKA_CLONE_ID, RetrievalResult, query as vector_query
 
 logger = structlog.get_logger(__name__)
 
@@ -96,12 +96,14 @@ async def _run_temporal_guard(message: str) -> TemporalCheckResult:
 
 
 async def _fetch_public_rag(
-    clone_id: str, query_embedding: list[float], cleaned_message: str
+    clone_id: str, query_embedding: list[float] | None, cleaned_message: str
 ) -> list[RetrievalResult]:
+    if query_embedding is None:
+        return []
     results = await vector_query(
         clone_id, query_embedding, query_text=cleaned_message
     )
-    if clone_id == "alucard" and results:
+    if clone_id == KAFKA_CLONE_ID and results:
         return await rerank_passages(cleaned_message, results)
     return results
 
@@ -110,7 +112,7 @@ async def _fetch_private_memory(
     mm: MemoryManager | None,
     clone_id: str,
     cleaned_message: str,
-    query_embedding: list[float],
+    query_embedding: list[float] | None,
     auth: AuthenticatedUser | None,
 ) -> PrivateMemoryContext:
     if auth is None or mm is None:
@@ -152,13 +154,16 @@ async def _prepare(
 
     log.info("chat_pipeline_start", message_length=len(cleaned_message))
 
-    query_embedding = await embed_query(cleaned_message, clone_id=clone_id)
+    skip_public = clone_id == KAFKA_CLONE_ID and should_skip_retrieval(cleaned_message)
+    query_embedding = None
+    if auth is not None or not skip_public:
+        query_embedding = await embed_query(cleaned_message, clone_id=clone_id)
     inject_calendar = detect_calendar_query(cleaned_message)
     mm = get_memory_manager() if auth is not None else None
 
     temporal_check, retrieval_results, private_ctx, calendar_context = await asyncio.gather(
         _run_temporal_guard(cleaned_message),
-        _fetch_public_rag(clone_id, query_embedding, cleaned_message),
+        _fetch_public_rag(clone_id, None if skip_public else query_embedding, cleaned_message),
         _fetch_private_memory(mm, clone_id, cleaned_message, query_embedding, auth),
         _fetch_calendar(clone_id, inject_calendar),
     )

@@ -275,12 +275,20 @@ def test_tracked_kafka_greeting(mock_settings: Any) -> None:
     try:
         with patch("app.prompt_builder.get_settings", return_value=mock_settings):
             result = build_prompt("alucard", "Hello", [])
+            detailed = build_prompt("alucard", "Discuss Aristotle in detail.", [])
     finally:
         _load_persona.cache_clear()
 
     assert "Franz Kafka in Prague, 1924" in result.system_prompt
     assert "quiet irony" in result.system_prompt
+    assert "greetings and casual remarks in one or two short, natural sentences" in result.system_prompt
     assert "two to four sentences" in result.system_prompt
+    assert "past tense" in result.system_prompt
+    assert "Napoleon, Socrates, Aristotle and Goethe" in result.system_prompt
+    assert "Avoid clichés such as “labyrinth”, “labyrinthine” and “Kafkaesque”" in result.system_prompt
+    assert "40 to 90 words" not in result.system_prompt
+    assert not result.long_form and detailed.long_form
+    assert max(result.total_tokens, detailed.total_tokens) <= 4000
     assert "50 words" not in result.system_prompt
     assert "philosopher" not in result.system_prompt
     assert result.user_prompt == 'The person speaking to you says:\n"Hello"'

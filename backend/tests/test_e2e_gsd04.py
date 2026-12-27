@@ -208,10 +208,15 @@ async def exercise_chat(
         RetrievalResult(
             text=passage,
             similarity=0.032,
-            metadata={"chunk_key": "k/0", "source_file": "first.md", "retrieval_mode": "hybrid_rrf"},
+            metadata={
+                "chunk_key": "k/0",
+                "source_file": "first.md",
+                "context_header": "[Source: first.md | Section: Prague]",
+                "retrieval_mode": "hybrid_rrf",
+            },
         ),
         RetrievalResult(
-            text="Second public passage",
+            text="Second public passage about Prague",
             similarity=0.031,
             metadata={"chunk_key": "k/1", "source_file": "second.md", "retrieval_mode": "hybrid_rrf"},
         ),

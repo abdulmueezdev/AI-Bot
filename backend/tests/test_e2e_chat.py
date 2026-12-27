@@ -97,7 +97,7 @@ def test_provider_failover(
         for delta in deltas:
             assert delta == dict(
                 token=delta["token"],
-                citations=["diaries.md"],
+                citations=[],
                 memory_hits_count=1,
                 message_id=message_id,
             )
@@ -109,6 +109,6 @@ def test_provider_failover(
             clone_id="alucard",
             session_id="s",
             model_used=models[-1],
-            context_chunks_used=1,
+            context_chunks_used=0,
             latency_ms=body["latency_ms"],
         )
